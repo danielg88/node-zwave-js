@@ -34,8 +34,8 @@
 		{
 			"#": "2",
 			"label": "Meter Report Interval",
-			"unit": "seconds",
 			"valueSize": 2,
+			"unit": "seconds",
 			"minValue": 1,
 			"maxValue": 65535,
 			"defaultValue": 300,
@@ -45,8 +45,8 @@
 			"#": "3",
 			"label": "Maximum Current",
 			"description": "Maximum current the plug can provide to load",
-			"unit": "A",
 			"valueSize": 1,
+			"unit": "A",
 			"minValue": 1,
 			"maxValue": 16,
 			"defaultValue": 13
@@ -55,8 +55,8 @@
 			"#": "4",
 			"label": "Alarm Current Threshold",
 			"description": "An over-current notification is sent when the current is higher than this value",
-			"unit": "A",
 			"valueSize": 1,
+			"unit": "A",
 			"minValue": 1,
 			"maxValue": 15,
 			"defaultValue": 12
@@ -80,10 +80,11 @@
 		},
 		{
 			"#": "6",
+			"$purpose": "reporting_threshold.power",
 			"label": "Power Report Threshold",
 			"description": "Change in power consumption that triggers a report",
-			"unit": "%",
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 1,
 			"maxValue": 100,
 			"defaultValue": 5
@@ -113,8 +114,8 @@
 			"#": "9",
 			"label": "Timed Auto-Off Period",
 			"description": "Delay time after which the plug is automatically switched off",
-			"unit": "minutes",
 			"valueSize": 2,
+			"unit": "minutes",
 			"minValue": 1,
 			"maxValue": 65535,
 			"defaultValue": 150,

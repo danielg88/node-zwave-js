@@ -96,7 +96,6 @@
 			"label": "Switch Action on Alarm",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -120,13 +119,14 @@
 		{
 			"#": "10",
 			"label": "Method to Disable Alarm",
-			"description": "Allowable range: 10-255 - Sets the method to disable the alarm or alarm duration",
+			"description": "Sets the method to disable the alarm or alarm duration",
 			"valueSize": 2,
 			"unit": "seconds",
-			"minValue": 0,
-			"maxValue": 255,
+			"allowed": [
+				{ "range": [0, 1] },
+				{ "range": [10, 255] }
+			],
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Tap action button 3x",
@@ -141,12 +141,11 @@
 		{
 			"#": "18",
 			"label": "LED Blinking Frequency",
-			"unit": "Hz",
 			"valueSize": 1,
+			"unit": "Hz",
 			"minValue": 0,
 			"maxValue": 9,
-			"defaultValue": 2,
-			"unsigned": true
+			"defaultValue": 2
 		},
 		{
 			"#": "19",
@@ -167,7 +166,6 @@
 		{
 			"#": "82[0xff000000]",
 			"label": "Night Light (Enable): Hour",
-			"description": "Allowable range: 0-23",
 			"valueSize": 4,
 			"minValue": 0,
 			"maxValue": 23,
@@ -176,7 +174,6 @@
 		{
 			"#": "82[0xff0000]",
 			"label": "Night Light (Enable): Minute",
-			"description": "Allowable range: 0-59",
 			"valueSize": 4,
 			"minValue": 0,
 			"maxValue": 59,
@@ -185,7 +182,6 @@
 		{
 			"#": "82[0xff00]",
 			"label": "Night Light (Disable): Hour",
-			"description": "Allowable range: 0-23",
 			"valueSize": 4,
 			"minValue": 0,
 			"maxValue": 23,
@@ -194,7 +190,6 @@
 		{
 			"#": "82[0xff]",
 			"label": "Night Light (Disable): Minute",
-			"description": "Allowable range: 0-59",
 			"valueSize": 4,
 			"minValue": 0,
 			"maxValue": 59,
@@ -244,7 +239,6 @@
 			"minValue": 0,
 			"maxValue": 2592000,
 			"defaultValue": 600,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",

@@ -28,22 +28,25 @@
 	"paramInformation": [
 		{
 			"#": "2",
+			"$purpose": "reporting_threshold.battery",
 			"label": "Battery Change Report Threshold",
-			"unit": "%",
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 1,
 			"maxValue": 50,
 			"defaultValue": 10
 		},
 		{
 			"#": "3",
+			"$purpose": "motion_sensitivity.inverted",
 			"label": "Motion Sensitivity",
-			"description": "Allowable range: 8 (high) - 255 (low)",
+			"description": "8 = high; 255 = low",
 			"valueSize": 2,
-			"minValue": 0,
-			"maxValue": 255,
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [8, 255] }
+			],
 			"defaultValue": 15,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -53,11 +56,10 @@
 		},
 		{
 			"#": "4",
+			"$purpose": "motion_retrigger_interval",
 			"label": "Motion Blind Time",
 			"description": "The amount of time the sensor will not report motion after it has reported motion.",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 15,
 			"defaultValue": 15,
 			"allowManualEntry": false,
 			"options": [
@@ -132,8 +134,6 @@
 			"label": "Pulse Count",
 			"description": "Number of moves required for the sensor to report motion. Higher values = less sensitive.",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 3,
 			"defaultValue": 1,
 			"allowManualEntry": false,
 			"options": [
@@ -160,8 +160,6 @@
 			"label": "Motion Window Time",
 			"description": "The amount of time the moves specified in parameter #3 need to take place in for the sensor to report motion. Higher values = more sensitive.",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 3,
 			"defaultValue": 2,
 			"allowManualEntry": false,
 			"options": [
@@ -185,6 +183,7 @@
 		},
 		{
 			"#": "7",
+			"$purpose": "motion_clear_delay",
 			"label": "Motion Clear Time",
 			"valueSize": 2,
 			"unit": "seconds",
@@ -215,39 +214,17 @@
 		},
 		{
 			"#": "9",
+			"$import": "~/templates/master_template.json#basic_set_value",
 			"label": "Association Group: Value of Basic Set (Motion)",
-			"description": "Allowable range: 0-99, 255",
 			"valueSize": 2,
-			"defaultValue": 255,
-			"allowManualEntry": false,
-			"options": [
-				{
-					"label": "Off",
-					"value": 0
-				},
-				{
-					"label": "On / Last non-zero value",
-					"value": 255
-				}
-			]
+			"defaultValue": 255
 		},
 		{
 			"#": "10",
+			"$import": "~/templates/master_template.json#basic_set_value",
 			"label": "Association Group: Value of Basic Set (No Motion)",
-			"description": "Allowable range: 0-99, 255",
 			"valueSize": 2,
-			"defaultValue": 0,
-			"allowManualEntry": false,
-			"options": [
-				{
-					"label": "Off",
-					"value": 0
-				},
-				{
-					"label": "On / Last non-zero value",
-					"value": 255
-				}
-			]
+			"defaultValue": 0
 		},
 		{
 			"#": "11",
@@ -277,17 +254,18 @@
 			"unit": "lux",
 			"minValue": 1,
 			"maxValue": 32767,
-			"defaultValue": 200,
-			"unsigned": true
+			"defaultValue": 200
 		},
 		{
 			"#": "13",
+			"$purpose": "reporting_interval.brightness",
 			"label": "Brightness Report Interval",
-			"description": "Allowable range: 5-2678400",
 			"valueSize": 4,
 			"unit": "seconds",
-			"minValue": 0,
-			"maxValue": 2678400,
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [5, 2678400] }
+			],
 			"defaultValue": 3600,
 			"options": [
 				{
@@ -298,6 +276,7 @@
 		},
 		{
 			"#": "14",
+			"$purpose": "reporting_threshold.brightness",
 			"label": "Brightness Change Report Threshold",
 			"valueSize": 2,
 			"unit": "lux",
@@ -320,11 +299,12 @@
 		{
 			"#": "16",
 			"label": "Temperature/Humidity Report Interval",
-			"description": "Allowable range: 5-2678400",
 			"valueSize": 4,
 			"unit": "seconds",
-			"minValue": 0,
-			"maxValue": 2678400,
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [5, 2678400] }
+			],
 			"defaultValue": 3600,
 			"options": [
 				{
@@ -335,6 +315,7 @@
 		},
 		{
 			"#": "17",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Change Report Threshold",
 			"valueSize": 2,
 			"unit": "0.1 °C",
@@ -350,6 +331,7 @@
 		},
 		{
 			"#": "18",
+			"$purpose": "reporting_threshold.humidity",
 			"label": "Humidity Change Report Threshold",
 			"valueSize": 2,
 			"unit": "rh%",
@@ -365,6 +347,7 @@
 		},
 		{
 			"#": "19",
+			"$purpose": "calibration.temperature",
 			"label": "Temperature Calibration",
 			"valueSize": 2,
 			"unit": "0.1 °C",
@@ -374,6 +357,7 @@
 		},
 		{
 			"#": "20",
+			"$purpose": "calibration.humidity",
 			"label": "Humidity Calibration",
 			"description": "The value to be added to the actual measured humidity.",
 			"valueSize": 2,

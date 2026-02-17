@@ -2,7 +2,7 @@
 	"manufacturer": "Wenzhou MTLC Electric Appliances Co., Ltd.",
 	"manufacturerId": "0x011a",
 	"label": "ZW500DM",
-	"description": "In-wall Smart Meter Dimmer Switch",
+	"description": "In-Wall Smart Meter Dimmer Switch",
 	"devices": [
 		{
 			"productType": "0x0111",
@@ -35,11 +35,10 @@
 	"paramInformation": [
 		{
 			"#": "1",
-			"label": "LED is on when load is on",
+			"label": "LED Is On When Load Is On",
 			"description": "Synchronization of load power and LED indicator",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -82,7 +81,7 @@
 		},
 		{
 			"#": "11",
-			"label": "Enable automatic notifications",
+			"label": "Enable Automatic Notifications",
 			"valueSize": 1,
 			"defaultValue": 1,
 			"allowManualEntry": false,
@@ -107,8 +106,10 @@
 		},
 		{
 			"#": "12",
-			"label": "Minimum change in wattage triggering report",
+			"$purpose": "reporting_threshold.power",
+			"label": "Minimum Change in Wattage Triggering Report",
 			"valueSize": 1,
+			"unit": "W",
 			"minValue": 0,
 			"maxValue": 255,
 			"defaultValue": 10,
@@ -116,9 +117,9 @@
 		}
 	],
 	"metadata": {
-		"inclusion": "When the primary controller is in the adding mode, flicks the paddle 3 times in the\n1.5 second. The primary controller will verify the adding, assign a node ID number\nfor the module",
-		"exclusion": "When the primary controller is in the removing mode, flicks the paddle 3 times in\nthe 1.5 second. The primary controller will verify the removing, remove the module\nfrom the current Z-Wave network, and the LED will blink when the module is on\npower",
-		"reset": "Flicks the program button 3 times in the 1.5 second then press once and hold for\n2 second.the device will send a device reset locally notification to controller. Then\nclear all of information for the network, and restore factory defaults, and reset the\nmodule. Use this procedure only in the event that the network primary\ncontroller is missing or otherwise inoperable",
+		"inclusion": "Flick the paddle 3 times within 1.5 seconds.",
+		"exclusion": "Flick the paddle 3 times within 1.5 seconds. LED will blink when the module is powered.",
+		"reset": "1. Flick the program button 3 times within 1.5 seconds\n2. Press once and hold for 2 seconds",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=MarketCertificationFiles/1848/ZW500DM-CC%202016%205.19.pdf"
 	}
 }

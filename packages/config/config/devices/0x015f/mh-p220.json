@@ -47,7 +47,7 @@
 					"value": 1
 				},
 				{
-					"label": "Roller Blind Switch - S1 -> Up; S2 -> Down",
+					"label": "Roller blind switch - S1 -> up; S2 -> down",
 					"value": 2
 				}
 			]
@@ -64,7 +64,7 @@
 					"value": 0
 				},
 				{
-					"label": "On/off switch",
+					"label": "On/Off switch",
 					"value": 1
 				}
 			]
@@ -82,11 +82,11 @@
 					"value": 0
 				},
 				{
-					"label": "Enable All Off; Disable All On",
+					"label": "Enable all off; Disable all on",
 					"value": 1
 				},
 				{
-					"label": "Enable All On; Disable All Off",
+					"label": "Enable all on; Disable all off",
 					"value": 2
 				},
 				{
@@ -97,6 +97,7 @@
 		},
 		{
 			"#": "5",
+			"$purpose": "minimum_brightness",
 			"label": "Minimum Brightness",
 			"valueSize": 1,
 			"minValue": 1,
@@ -105,6 +106,7 @@
 		},
 		{
 			"#": "6",
+			"$purpose": "maximum_brightness",
 			"label": "Maximum Brightness",
 			"valueSize": 1,
 			"minValue": 2,
@@ -147,6 +149,7 @@
 		},
 		{
 			"#": "11",
+			"$purpose": "timer.auto_off",
 			"label": "Auto-Off Timer",
 			"valueSize": 2,
 			"minValue": 0,
@@ -155,7 +158,7 @@
 		},
 		{
 			"#": "13",
-			"label": "One click of S1",
+			"label": "One Click of S1",
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 99,
@@ -163,7 +166,7 @@
 		},
 		{
 			"#": "14",
-			"label": "Double click of S1",
+			"label": "Double Click of S1",
 			"valueSize": 1,
 			"defaultValue": 1,
 			"allowManualEntry": false,
@@ -199,7 +202,7 @@
 					"value": 0
 				},
 				{
-					"label": "On = Current dimmer value",
+					"label": "On = current dimmer value",
 					"value": 1
 				}
 			]
@@ -213,11 +216,11 @@
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "Wire with Roller Blinds Switch",
+					"label": "Wire with roller blinds switch",
 					"value": 0
 				},
 				{
-					"label": "Scene activation; Control Association Group 4",
+					"label": "Scene Activation; Control association group 4",
 					"value": 1
 				},
 				{
@@ -289,10 +292,9 @@
 		},
 		{
 			"#": "255",
-			"label": "Factory reset",
+			"label": "Factory Reset",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"writeOnly": true,
 			"allowManualEntry": false,
 			"options": [
@@ -308,9 +310,9 @@
 		}
 	],
 	"metadata": {
-		"inclusion": "Add the device into Z-Wave network:\n1. Set controller into ADD mode. Follow the instructions provided by the controller/gateway manufacturer.\n2. Press the momentary button on the device 3 times, or the connected external button S1 3 times in quick succession. \nNote: If the ADD is successful, the INDICATION LED will blink 6 times. If not, INDICATION LED will be solid on or off depending on switch’s state.",
-		"exclusion": "Remove the device from Z-Wave network:\n1. Set controller into REMOVE mode. Follow the instructions provided by the controller/gateway manufacturer.\n2. Press the momentary button on the device 3 times, or the connected external button S1 3 times in quick succession. \nNote: If the REMOVE is successful, the INDICATION LED will blink 6 times. If not, INDICATION LED will be solid on or off depending on switch’s state.",
-		"reset": "Restoring Factory Settings:\nThe default configuration can be restored by:\n Sending commands through controller/gateway (the command classes which support this function is Configuration Command Class). The parameter are as follows:\n\nParameter Number 0xFF\nSize 1 BYTE\nDefault value N/A\nConfiguration value 0x55\nSet 0xFF as 0x55 will restore Factory Settings.\n\n Or press the inner button on the module 10 times in quick succession.Please use this procedure only when the network primary controller is missing or otherwise inoperable.",
+		"inclusion": "1. Press the momentary button on the device 3 times, or the connected external button S1 3 times in quick succession.\n2. If successful, the INDICATION LED will blink 6 times.",
+		"exclusion": "1. Press the momentary button on the device 3 times, or the connected external button S1 3 times in quick succession.\n2. If successful, the INDICATION LED will blink 6 times.",
+		"reset": "Press the inner button on the module 10 times in quick succession.",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=MarketCertificationFiles/3011/MH-P220UserManual.pdf"
 	}
 }

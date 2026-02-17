@@ -1,3 +1,5 @@
+// oxlint-disable
+
 /*!
  * This script is used to import the Z-Wave device database from
  * https://www.cd-jackson.com/zwave_device_database/zwave-database-json.gz.tar
@@ -9,32 +11,39 @@ process.on("unhandledRejection", (r) => {
 });
 
 import { CommandClasses, getIntegerLimits } from "@zwave-js/core";
+import { fs as nodeFS } from "@zwave-js/core/bindings/fs/node";
 import {
 	enumFilesRecursive,
 	formatId,
 	getErrorMessage,
 	num2hex,
 	padVersion,
+	readJSON,
 	stringify,
 } from "@zwave-js/shared";
-import { composeObject } from "alcalzone-shared/objects";
 import { isArray, isObject } from "alcalzone-shared/typeguards";
-import { AssertionError, ok } from "assert";
-import * as child from "child_process";
 import * as JSONC from "comment-json";
-import * as fs from "fs-extra";
 import * as JSON5 from "json5";
-import * as path from "path";
+import { AssertionError, ok } from "node:assert";
+import * as child from "node:child_process";
+import fs from "node:fs/promises";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { compare } from "semver";
-import { promisify } from "util";
 import xml2js from "xml2js";
 import xml2js_parsers from "xml2js/lib/processors.js";
 import yargs from "yargs";
-import { ConfigManager, DeviceConfigIndexEntry } from "../src";
+import { hideBin } from "yargs/helpers";
+import { ConfigManager } from "../src/ConfigManager.js";
+import type { DeviceConfigIndexEntry } from "../src/devices/DeviceConfig.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const execPromise = promisify(child.exec);
+const yargsInstance = yargs(hideBin(process.argv));
 
-const program = yargs
+const program = yargsInstance
 	.option("source", {
 		description: "source of the import",
 		alias: "s",
@@ -176,55 +185,56 @@ function updateNumberOrDefault(
 
 /** Retrieves the list of database IDs from the OpenSmartHouse DB */
 async function fetchIDsOH(): Promise<number[]> {
-	const { got } = await import("got");
-	const data = (await got.get(ohUrlIDs).json()) as any;
+	const { default: ky } = await import("ky");
+	const data = (await ky.get(ohUrlIDs).json()) as any;
 	return data.devices.map((d: any) => d.id);
 }
 
 /** Retrieves the definition for a specific device from the OpenSmartHouse DB */
 async function fetchDeviceOH(id: number): Promise<string> {
-	const { got } = await import("got");
-	const source = (await got.get(ohUrlDevice(id)).json()) as any;
+	const { default: ky } = await import("ky");
+	const source = (await ky.get(ohUrlDevice(id)).json()) as any;
 	return stringify(source, "\t");
 }
 
 /** Retrieves the definition for a specific device from the Z-Wave Alliance DB */
 async function fetchDeviceZWA(id: number): Promise<string> {
-	const { got } = await import("got");
-	const source = (await got.get(zwaUrlDevice(id)).json()) as any;
+	const { default: ky } = await import("ky");
+	const source = (await ky.get(zwaUrlDevice(id)).json()) as any;
 	return stringify(source, "\t");
 }
 
 /** Downloads ozw master archive and store it on `tmpDir` */
 async function downloadOZWConfig(): Promise<string> {
 	console.log("downloading ozw archive...");
-	const { got } = await import("got");
+	const { default: ky } = await import("ky");
 
 	// create tmp directory if missing
-	await fs.ensureDir(ozwTempDir);
+	await fs.mkdir(ozwTempDir, { recursive: true });
 
 	// this will return a stream in `data` that we pipe into write stream
 	// to store the file in `tmpDir`
-	const data = got.stream.get(ozwTarUrl);
 
-	return new Promise((resolve, reject) => {
+	let fileHandle: fs.FileHandle | undefined;
+	try {
+		// Create a stream to write the file
 		const fileDest = path.join(ozwTempDir, ozwTarName);
-		const stream = fs.createWriteStream(fileDest);
-		data.pipe(stream);
-		let hasError = false;
-		stream.on("error", (err) => {
-			hasError = true;
-			stream.close();
-			reject(err);
+		fileHandle = await fs.open(fileDest, "w");
+		const writable = new WritableStream({
+			async write(chunk) {
+				await fileHandle!.write(chunk);
+			},
 		});
 
-		stream.on("close", () => {
-			if (!hasError) {
-				resolve(fileDest);
-				console.log("ozw archive stored in temporary directory");
-			}
-		});
-	});
+		// And pipe the response into the stream
+		const response = await ky.get(ozwTarUrl);
+		await response.body?.pipeTo(writable);
+
+		console.log("ozw archive stored in temporary directory");
+		return fileDest;
+	} finally {
+		await fileHandle?.close();
+	}
 }
 
 /** Extract `config` folder from ozw archive in `tmpDir` */
@@ -238,9 +248,9 @@ async function extractConfigFromTar(): Promise<void> {
 
 /** Delete all files in `tmpDir` */
 async function cleanTmpDirectory(): Promise<void> {
-	await fs.remove(ozwTempDir);
-	await fs.remove(ohTempDir);
-	await fs.remove(zwaTempDir);
+	await fs.rm(ozwTempDir, { recursive: true, force: true });
+	await fs.rm(ohTempDir, { recursive: true, force: true });
+	await fs.rm(zwaTempDir, { recursive: true, force: true });
 	console.log("temporary directories cleaned");
 }
 
@@ -570,11 +580,12 @@ async function parseOZWProduct(
 
 	// Load the existing config so we can merge it with the updated information
 	let existingDevice: Record<string, any> | undefined;
-
-	if (await fs.pathExists(fileNameAbsolute)) {
-		existingDevice = JSON5.parse(
-			await fs.readFile(fileNameAbsolute, "utf8"),
-		);
+	const existingDeviceFileContents = await fs.readFile(
+		fileNameAbsolute,
+		"utf8",
+	).catch(() => undefined);
+	if (existingDeviceFileContents) {
+		existingDevice = JSON5.parse(existingDeviceFileContents);
 	}
 
 	// Parse the OZW xml file
@@ -754,7 +765,7 @@ async function parseOZWProduct(
 				parsedParam.options = [];
 				for (const item of items) {
 					if (
-						!parsedParam.options.find(
+						!parsedParam.options.some(
 							(v: any) => v.value === item.value,
 						)
 					) {
@@ -823,7 +834,7 @@ async function parseOZWProduct(
 	}
 	// create the target dir for this config file if doesn't exists
 	const manufacturerDir = path.join(processedDir, manufacturerIdHex);
-	await fs.ensureDir(manufacturerDir);
+	await fs.mkdir(manufacturerDir, { recursive: true });
 
 	// write the updated configuration file
 	const output = stringify(normalizeConfig(newConfig), "\t") + "\n";
@@ -844,6 +855,7 @@ async function parseZWAFiles(): Promise<void> {
 	let jsonData = [];
 
 	const configFiles = await enumFilesRecursive(
+		nodeFS,
 		zwaTempDir,
 		(file) => file.endsWith(".json"),
 	);
@@ -933,7 +945,7 @@ async function parseZWAFiles(): Promise<void> {
  */
 function combineDeviceFiles(json: Record<string, any>[]) {
 	for (const file of json) {
-		const identifier = file.Identifier ? file.Identifier : "Unknown";
+		const identifier = file.Identifier || "Unknown";
 		const normalizedIdentifier = normalizeIdentifier(identifier);
 		file.Identifier = normalizedIdentifier[0];
 		file.OriginalIdentifier = normalizedIdentifier[1];
@@ -1163,13 +1175,13 @@ function sanitizeFields(json: Record<string, any>[]) {
 			for (const param of file.ConfigurationParameters) {
 				param.Name = param.Name ? sanitizeString(param.Name) : "";
 				param.Name = param.Name
-					? param.Name.replace(/\.\"/g, "\"")
+					? param.Name.replaceAll(".\"", "\"")
 					: "";
 				param.Name = param.Name
-					? param.Name.replace(/[\,\.\:]$/, "\"")
+					? param.Name.replace(/[,.:]$/, "\"")
 					: "";
 				param.Name = param.Name
-					? param.Name.replace(/\:\"/g, "\"")
+					? param.Name.replaceAll(":\"", "\"")
 					: "";
 				param.Description = param.Description
 					? sanitizeString(param.Description)
@@ -1180,7 +1192,7 @@ function sanitizeFields(json: Record<string, any>[]) {
 							? sanitizeString(value.Description)
 							: "";
 						value.Description = value.Description
-							? value.Description.replace(/[\,\.\:]$/, "\"")
+							? value.Description.replace(/[,.:]$/, "\"")
 							: "";
 					}
 				}
@@ -1251,12 +1263,14 @@ async function parseZWAProduct(
 
 	// Load the existing config so we can merge it with the updated information
 	let existingDevice: Record<string, any> | undefined;
+	const existingDeviceFileContents = await fs.readFile(
+		fileNameAbsolute,
+		"utf8",
+	).catch(() => undefined);
 
 	try {
-		if (await fs.pathExists(fileNameAbsolute)) {
-			existingDevice = JSONC.parse(
-				await fs.readFile(fileNameAbsolute, "utf8"),
-			);
+		if (existingDeviceFileContents) {
+			existingDevice = JSONC.parse(existingDeviceFileContents) as any;
 		}
 	} catch (e) {
 		console.log(
@@ -1320,16 +1334,21 @@ async function parseZWAProduct(
 	const website_root =
 		"https://products.z-wavealliance.org/ProductManual/File?folder=&filename=";
 	if (manual) {
-		manual = manual.replace(/ /g, "%20");
+		manual = manual.replaceAll(" ", "%20");
 		manual = website_root.concat(manual);
 	}
 
 	const newConfig: Record<string, any> = {
 		isNewFile: typeof existingDevice === "undefined",
-		manufacturer,
+		// Prefer the brand name over the manufacturer name
+		manufacturer: product.Brand || manufacturer,
 		manufacturerId: manufacturerIdHex,
 		label: productLabel,
-		description: existingDevice?.description ?? productName, // don't override the description
+		// In order of preference: existing description, short description, long description, cleaned up product name
+		description: existingDevice?.description
+			?? (product.Description_Short
+				|| product.Description
+				|| productName),
 		devices: devices,
 		firmwareVersion: {
 			min: existingDevice?.firmwareVersion.min ?? "0.0",
@@ -1357,7 +1376,7 @@ async function parseZWAProduct(
 	/**********************
 	 *     Parameters     *
 	 **********************/
-	const parameters = product.ConfigurationParameters;
+	const parameters = product.ConfigurationParameters || [];
 
 	for (const param of parameters) {
 		const found = newConfig.paramInformation.find(
@@ -1384,10 +1403,19 @@ async function parseZWAProduct(
 		parsedParam["#"] = param.ParameterNumber.toString();
 		parsedParam.label = param.Name || parsedParam.label;
 		parsedParam.label = normalizeLabel(parsedParam.label);
-		parsedParam.description = param.ConfigurationParameterValues.length > 1 // Sometimes values options are described and not presented as options
-			? param.Description
-			: param.ConfigurationParameterValues[0].Description;
-		parsedParam.description = normalizeDescription(parsedParam.description);
+		let description = "";
+		if (param.ConfigurationParameterValues.length === 1) {
+			// Sometimes values options are described and not presented as options
+			description = normalizeDescription(
+				param.ConfigurationParameterValues[0].Description,
+			);
+		}
+		// In all other cases, use the parameter description
+		description ||= normalizeDescription(param.Description);
+		// ...or fall back to the existing description
+		description ||= normalizeDescription(parsedParam.description);
+		parsedParam.description = description;
+
 		parsedParam.valueSize = updateNumberOrDefault(
 			param.Size,
 			parsedParam.valueSize,
@@ -1402,7 +1430,8 @@ async function parseZWAProduct(
 			parsedParam.writeOnly = true;
 		}
 		parsedParam.allowManualEntry = !parsedParam.readOnly
-			&& param.ConfigurationParameterValues.length <= 1;
+			&& (!param.ConfigurationParameterValues
+				|| param.ConfigurationParameterValues.length <= 1);
 		parsedParam.defaultValue = updateNumberOrDefault(
 			param.DefaultValue,
 			parsedParam.value,
@@ -1449,7 +1478,8 @@ async function parseZWAProduct(
 			|| (parsedParam.minValue === 0 && parsedParam.maxValue === 0)
 		) {
 			parsedParam.options = [];
-			for (const item of param.ConfigurationParameterValues) {
+			const configValues = param.ConfigurationParameterValues || [];
+			for (const item of configValues) {
 				// Values are given as options
 				if (item.From === item.To) {
 					const opt = {
@@ -1510,13 +1540,14 @@ async function parseZWAProduct(
 
 	const newAssociations: Record<string, any> = newConfig.associations || {};
 	let addCompat = false;
-	for (const ass of product.AssociationGroups) {
-		let label: string = ass.group_name.length > 0
+	const associationGroups = product.AssociationGroups || [];
+	for (const ass of associationGroups) {
+		let label: string = ass.group_name?.length
 			? ass.group_name
 			: `Group ${ass.GroupNumber}`;
 		const maxNodes = ass.MaximumNodes;
-		const groupName = ass.group_name.toLowerCase();
-		const description = ass.Description.toLowerCase();
+		const groupName = (ass.group_name || "").toLowerCase();
+		const description = (ass.Description || "").toLowerCase();
 		let lifeline = false;
 		if (
 			groupName.includes("lifeline")
@@ -1538,7 +1569,7 @@ async function parseZWAProduct(
 			addCompat = true;
 
 			newConfig.compat ??= {};
-			newConfig.compat.treatBasicSetAsEvent = true;
+			newConfig.compat.mapBasicSet = "event";
 		}
 
 		newAssociations[ass.GroupNumber] = {
@@ -1567,15 +1598,15 @@ async function parseZWAProduct(
 
 	// Create the dir if necessary
 	const manufacturerDir = path.join(processedDir, manufacturerIdHex);
-	await fs.ensureDir(manufacturerDir);
+	await fs.mkdir(manufacturerDir, { recursive: true });
 
 	let output = JSONC.stringify(normalizeConfig(newConfig), null, "\t") + "\n";
 
 	// Insert a TODO comment if necessary
 	if (
-		newConfig.devices.filter(
-				(d) => d.productType === "0x9999" || d.productId === "0x9999",
-			).length > 0
+		newConfig.devices.some(
+			(d) => d.productType === "0x9999" || d.productId === "0x9999",
+		)
 		|| newConfig.manufacturerIdHex === "0x9999"
 	) {
 		output =
@@ -1592,8 +1623,9 @@ async function maintenanceParse(): Promise<void> {
 	const zwaData = [];
 
 	// Load the zwa files
-	await fs.ensureDir(zwaTempDir);
+	await nodeFS.ensureDir(zwaTempDir);
 	const zwaFiles = await enumFilesRecursive(
+		nodeFS,
 		zwaTempDir,
 		(file) => file.endsWith(".json"),
 	);
@@ -1601,7 +1633,7 @@ async function maintenanceParse(): Promise<void> {
 		// zWave Alliance numbering isn't always continuous and an html page is
 		// returned when a device number doesn't. Test for and delete such files.
 		try {
-			zwaData.push(await fs.readJSON(file, { encoding: "utf8" }));
+			zwaData.push(await readJSON(nodeFS, file));
 		} catch {
 			await fs.unlink(file);
 		}
@@ -1609,6 +1641,7 @@ async function maintenanceParse(): Promise<void> {
 
 	// Build the list of device files
 	const configFiles = await enumFilesRecursive(
+		nodeFS,
 		processedDir,
 		(file) => file.endsWith(".json"),
 	);
@@ -1655,7 +1688,7 @@ async function maintenanceParse(): Promise<void> {
 						"https://products.z-wavealliance.org/ProductManual/File?folder=&filename=";
 
 					if (manual) {
-						manual = manual.replace(/ /g, "%20");
+						manual = manual.replaceAll(" ", "%20");
 						manual = website_root.concat(manual);
 
 						if (jsonData.metadata) {
@@ -1691,7 +1724,7 @@ async function retrieveZWADeviceIds(
 	highestDeviceOnly: boolean = true,
 	manufacturer: number[] = [-1],
 ): Promise<number[]> {
-	const { got } = await import("got");
+	const { default: ky } = await import("ky");
 	const deviceIdsSet = new Set<number>();
 
 	for (const manu of manufacturer) {
@@ -1699,12 +1732,12 @@ async function retrieveZWADeviceIds(
 		// Page 1
 		let currentUrl =
 			`https://products.z-wavealliance.org/search/DoAdvancedSearch?productName=&productIdentifier=&productDescription=&category=-1&brand=${manu}&regionId=-1&order=&page=${page}`;
-		const firstPage = await got.get(currentUrl).text();
-		for (const i of firstPage.match(/(?<=productId=).*?(?=[\&\"])/g)!) {
+		const firstPage = await ky.get(currentUrl).text();
+		for (const i of firstPage.match(/(?<=productId=).*?(?=[&"])/g)!) {
 			deviceIdsSet.add(i);
 		}
-		const pageNumbers = firstPage.match(/(?<=page=\d+">).*?(?=\<)/g)
-			? firstPage.match(/(?<=page=\d+">).*?(?=\<)/g)!
+		const pageNumbers = /(?<=page=\d+">).*?(?=<)/g.test(firstPage)
+			? firstPage.match(/(?<=page=\d+">).*?(?=<)/g)!
 			: [1];
 		const lastPage = Math.max(...pageNumbers);
 
@@ -1720,9 +1753,9 @@ async function retrieveZWADeviceIds(
 				);
 				currentUrl =
 					`https://products.z-wavealliance.org/search/DoAdvancedSearch?productName=&productIdentifier=&productDescription=&category=-1&brand=${manu}&regionId=-1&order=&page=${page}`;
-				const nextPage = await got.get(currentUrl).text();
+				const nextPage = await ky.get(currentUrl).text();
 				const nextPageIds = nextPage.match(
-					/(?<=productId=).*?(?=[\&\"])/g,
+					/(?<=productId=).*?(?=[&"])/g,
 				)!;
 
 				for (const i of nextPageIds) {
@@ -1754,7 +1787,7 @@ async function retrieveZWADeviceIds(
  * @param IDs If given, only these IDs are downloaded
  */
 async function downloadDevicesZWA(IDs: number[]): Promise<void> {
-	await fs.ensureDir(zwaTempDir);
+	await fs.mkdir(zwaTempDir, { recursive: true });
 	for (let i = 0; i < IDs.length; i++) {
 		process.stdout.write(
 			`Fetching device config ${i + 1} of ${IDs.length}...`,
@@ -1783,7 +1816,7 @@ async function downloadDevicesOH(IDs?: number[]): Promise<void> {
 		process.stdout.write("\r\x1b[K");
 	}
 
-	await fs.ensureDir(ohTempDir);
+	await fs.mkdir(ohTempDir, { recursive: true });
 	for (let i = 0; i < IDs.length; i++) {
 		process.stdout.write(
 			`Fetching device config ${i + 1} of ${IDs.length}...`,
@@ -1804,25 +1837,25 @@ async function downloadDevicesOH(IDs?: number[]): Promise<void> {
 async function downloadManufacturersOH(): Promise<void> {
 	process.stdout.write("Fetching manufacturers...");
 
-	const { got } = await import("got");
-	const data = await got.get(ohUrlManufacturers).json();
+	const { default: ky } = await import("ky");
+	const data = await ky.get(ohUrlManufacturers).json();
 
 	// Delete the last line
 	process.stdout.write("\r\x1b[K");
 
-	const manufacturers = composeObject(
+	const manufacturers = Object.fromEntries(
 		// @ts-expect-error
 		data.manufacturers.data.map(({ id, label }) => [
 			label
 				.replace("</a>", "")
-				.replace(/&quot;/g, `"`)
-				.replace(/&amp;/g, "&")
+				.replaceAll("&quot;", `"`)
+				.replaceAll("&amp;", "&")
 				.trim(),
 			formatId(id),
 		]),
 	);
 
-	await fs.ensureDir(ohTempDir);
+	await fs.mkdir(ohTempDir, { recursive: true });
 	await fs.writeFile(
 		importedManufacturersPath,
 		stringify(manufacturers, "\t"),
@@ -1848,7 +1881,7 @@ function assertValid(json: any) {
 
 /** Removes unnecessary whitespace from imported text */
 function sanitizeText(text: string): string | undefined {
-	return text ? text.trim().replace(/[\t\r\n]+/g, " ") : undefined;
+	return text ? text.trim().replaceAll(/[\t\r\n]+/g, " ") : undefined;
 }
 
 /** Tries to coerce the input value into an integer */
@@ -1860,7 +1893,7 @@ function sanitizeNumber(
 
 	let ret = Number(value);
 	if (Number.isNaN(ret)) {
-		value = value.replace(/[^0-9-\.\,]/g, "");
+		value = value.replaceAll(/[^0-9-.,]/g, "");
 		ret = Number(value);
 	}
 	return ret;
@@ -1870,7 +1903,7 @@ function sanitizeNumber(
 function labelToFilename(label: string): string {
 	return label
 		.trim()
-		.replace(/[^a-zA-Z0-9\-_]+/g, "_")
+		.replaceAll(/[^a-zA-Z0-9\-_]+/g, "_")
 		.replace(/^_/, "")
 		.replace(/_$/, "")
 		.toLowerCase();
@@ -1900,7 +1933,7 @@ async function parseOHConfigFile(
 				return { productType, productId };
 			}),
 		firmwareVersion: {
-			min: json.version_min.replace(/000/g, "0"),
+			min: json.version_min.replaceAll("000", "0"),
 			max: json.version_max,
 		},
 	};
@@ -1934,7 +1967,7 @@ async function parseOHConfigFile(
 			// The supportsZwavePlus key is obsolete
 			// ret.supportsZWavePlus = true;
 		}
-	} catch (e) {
+	} catch {
 		console.error(filename);
 		process.exit(1);
 	}
@@ -1962,7 +1995,9 @@ async function parseOHConfigFile(
 				defaultValue: parseInt(param.default, 10),
 				readOnly: param.read_only === "1" ? true : undefined,
 				writeOnly: param.write_only === "1" ? true : undefined,
-				allowManualEntry: param.limit_options === "1",
+				allowManualEntry: param.limit_options === "1"
+					? false
+					: undefined,
 			};
 			if (param.options?.length) {
 				paramInfo.options = param.options.map((opt: any) => ({
@@ -2021,7 +2056,7 @@ async function importConfigFilesOH(): Promise<void> {
 			}
 		}
 		outFilename += ".json";
-		await fs.ensureDir(path.dirname(outFilename));
+		await nodeFS.ensureDir(path.dirname(outFilename));
 
 		const output = stringify(parsed, "\t") + "\n";
 		await fs.writeFile(outFilename, output, "utf8");
@@ -2106,38 +2141,38 @@ function normalizeIdentifier(originalIdentifier: string) {
  ****************************************************************************/
 function normalizeLabel(originalString: string) {
 	originalString = sanitizeString(originalString);
-	originalString = originalString.replace(/\n/g, " ");
-	originalString = originalString.replace(/\\"/g, "");
+	originalString = originalString.replaceAll("\n", " ");
+	originalString = originalString.replaceAll("\\\"", "");
 	let splitStr = originalString.toLowerCase().split(" ");
 	for (let i = 0; i < splitStr.length; i++) {
 		splitStr[i] = splitStr[i].charAt(0).toUpperCase()
-			+ splitStr[i].substring(1);
+			+ splitStr[i].slice(1);
 	}
 	originalString = splitStr.join(" ");
 
 	splitStr = originalString.split("/");
 	for (let i = 0; i < splitStr.length; i++) {
 		splitStr[i] = splitStr[i].charAt(0).toUpperCase()
-			+ splitStr[i].substring(1);
+			+ splitStr[i].slice(1);
 	}
 	originalString = splitStr.join("/");
 
-	originalString = originalString.replace(/ Led /g, " LED ");
-	originalString = originalString.replace(/ Rgb /g, " RGB ");
-	originalString = originalString.replace(/ Pir /g, " PIR ");
-	originalString = originalString.replace(/Z-wave/g, "Z-Wave");
-	originalString = originalString.replace(/basic set/g, "Basic Set");
-	originalString = originalString.replace(
-		/multi-level switch/g,
+	originalString = originalString.replaceAll(" Led ", " LED ");
+	originalString = originalString.replaceAll(" Rgb ", " RGB ");
+	originalString = originalString.replaceAll(" Pir ", " PIR ");
+	originalString = originalString.replaceAll("Z-wave", "Z-Wave");
+	originalString = originalString.replaceAll("basic set", "Basic Set");
+	originalString = originalString.replaceAll(
+		"multi-level switch",
 		"Multi-Level Switch",
 	);
-	originalString = originalString.replace(/Multi-level/g, "Multi-Level");
-	originalString = originalString.replace(/ Of /g, " of ");
-	originalString = originalString.replace(/ To /g, " to ");
-	originalString = originalString.replace(/ A /g, " a ");
-	originalString = originalString.replace(/ An /g, " an ");
-	originalString = originalString.replace(/ Is /g, " is ");
-	originalString = originalString.replace(/ In /g, " in ");
+	originalString = originalString.replaceAll("Multi-level", "Multi-Level");
+	originalString = originalString.replaceAll(" Of ", " of ");
+	originalString = originalString.replaceAll(" To ", " to ");
+	originalString = originalString.replaceAll(" A ", " a ");
+	originalString = originalString.replaceAll(" An ", " an ");
+	originalString = originalString.replaceAll(" Is ", " is ");
+	originalString = originalString.replaceAll(" In ", " in ");
 
 	const prohibitedEndChars = ["-", ".", "_", ",", " "];
 	// Clean-up the end of labels
@@ -2169,27 +2204,33 @@ function normalizeLabel(originalString: string) {
 function normalizeDescription(originalString: string) {
 	originalString = sanitizeString(originalString)
 		.toLocaleLowerCase()
-		.replace(/\n/g, " ")
-		.replace(/\\"/g, "")
-		.replace(/ led /g, " LED ")
-		.replace(/ rgb /g, " RGB ")
-		.replace(/ pir /g, " PIR ")
-		.replace(/basic set/g, "Basic Set")
-		.replace(/multi-level/g, "Multi-Level")
-		.replace(/z-?wave/g, "Z-Wave");
+		.replaceAll("\n", " ")
+		.replaceAll("\\\"", "")
+		.replaceAll(" led ", " LED ")
+		.replaceAll(" rgb ", " RGB ")
+		.replaceAll(" pir ", " PIR ")
+		.replaceAll("basic set", "Basic Set")
+		.replaceAll("multi-level", "Multi-Level")
+		.replaceAll(/z-?wave/g, "Z-Wave");
 	originalString = originalString.charAt(0).toUpperCase()
 		+ originalString.slice(1);
-	originalString = originalString.replace(
-		/multi-level switch/g,
+	originalString = originalString.replaceAll(
+		"multi-level switch",
 		"Multi-Level Switch",
 	);
-	originalString = originalString.replace(/multi-level/g, "Multi-Level");
+	originalString = originalString.replaceAll("multi-level", "Multi-Level");
 
 	// Clean-up the end of labels
 	originalString = originalString.replace(/[._, -]+$/, "");
 
 	// Clean-up the beginning of labels
 	originalString = originalString.replace(/^[._, -]+/, "");
+
+	// "0" is not a valid description
+	if (originalString === "0") {
+		originalString = "";
+	}
+
 	return originalString;
 }
 /****************************************************************************
@@ -2199,16 +2240,16 @@ function normalizeDescription(originalString: string) {
  ****************************************************************************/
 function sanitizeString(originalString: string) {
 	return originalString
-		.replace(/\r\n/g, "\n")
-		.replace(/\r/g, "\n")
-		.replace(/\n\n\n\n/g, "\n\n")
-		.replace(/\t/g, " ")
-		.replace(/\"\"/g, "\"")
-		.replace(/ {2,}/g, " ")
-		.replace(/\,s*$/g, "")
-		.replace(/\„s*$/g, "")
-		.replace(/\.s*$/g, "")
-		.replace(/\:s*$/g, "")
+		.replaceAll("\r\n", "\n")
+		.replaceAll("\r", "\n")
+		.replaceAll("\n\n\n\n", "\n\n")
+		.replaceAll("\t", " ")
+		.replaceAll("\"\"", "\"")
+		.replaceAll(/ {2,}/g, " ")
+		.replaceAll(/,s*$/g, "")
+		.replaceAll(/„s*$/g, "")
+		.replaceAll(/\.s*$/g, "")
+		.replaceAll(/:s*$/g, "")
 		.trim();
 }
 /****************************************************************************
@@ -2287,12 +2328,13 @@ function getLatestConfigVersion(
 		return compare(vA, vB);
 	});
 
-	return configs[configs.length - 1];
+	return configs.at(-1);
 }
 
 /** Changes the manufacturer names in all device config files to match manufacturers.json */
 async function updateManufacturerNames(): Promise<void> {
 	const configFiles = await enumFilesRecursive(
+		nodeFS,
 		processedDir,
 		(file) => file.endsWith(".json") && !file.endsWith("index.json"),
 	);
@@ -2301,11 +2343,11 @@ async function updateManufacturerNames(): Promise<void> {
 	for (const file of configFiles) {
 		let fileContents = await fs.readFile(file, "utf8");
 		const id = parseInt(
-			/"manufacturerId"\: "0x([0-9a-fA-F]+)"/.exec(fileContents)![1],
+			/"manufacturerId": "0x([0-9a-fA-F]+)"/.exec(fileContents)![1],
 			16,
 		);
 		const name = configManager.lookupManufacturer(id);
-		const oldName = /"manufacturer"\: "([^\"]+)"/.exec(fileContents)![1];
+		const oldName = /"manufacturer": "([^"]+)"/.exec(fileContents)![1];
 		if (oldName && name && name !== oldName) {
 			fileContents = fileContents.replace(
 				`// ${oldName} `,

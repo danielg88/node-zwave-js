@@ -1,0 +1,5 @@
+REGEX Replace:
+
+^2025-\d+-\d+ \d+:\d+:\d+\.\d+ (?!DRIVER|CNTRLR|SERIAL|ZNIFFR|CONFIG).+(\n(?!2025).*)*\n
+
+with empty string

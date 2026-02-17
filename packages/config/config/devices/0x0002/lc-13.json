@@ -36,5 +36,9 @@
 			["Battery", "get"],
 			["Thermostat Setpoint", "get", 1]
 		]
+	},
+	"metadata": {
+		"reset": "Remove the battery cover and take out one battery. While reinserting the battery, press and hold the (o) button for about 10 seconds.",
+		"manual": "https://manuals-backend.z-wave.info/make.php?lang=en&sku=DAN_LC-13"
 	}
 }

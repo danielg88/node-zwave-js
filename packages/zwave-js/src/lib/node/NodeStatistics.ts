@@ -1,5 +1,11 @@
-import type { ProtocolDataRate, RSSI } from "@zwave-js/core";
-import { StatisticsHost } from "../driver/Statistics";
+import {
+	type MaybeNotKnown,
+	type NodeId,
+	ProtocolDataRate,
+	type RSSI,
+	isLongRangeNodeId,
+} from "@zwave-js/core";
+import { StatisticsHost } from "../driver/Statistics.js";
 
 export class NodeStatisticsHost extends StatisticsHost<NodeStatistics> {
 	getAdditionalEventArgs(): any[] {
@@ -8,13 +14,30 @@ export class NodeStatisticsHost extends StatisticsHost<NodeStatistics> {
 	}
 
 	createEmpty(): NodeStatistics {
-		return {
+		const stats: NodeStatistics = {
 			commandsTX: 0,
 			commandsRX: 0,
 			commandsDroppedRX: 0,
 			commandsDroppedTX: 0,
 			timeoutResponse: 0,
 		};
+
+		// ZWLR nodes always have a direct connection at 100 kbps
+		if (isLongRangeNodeId((this as unknown as NodeId).id)) {
+			stats.lwr = {
+				protocolDataRate: ProtocolDataRate.LongRange_100k,
+				repeaters: [],
+			};
+		}
+
+		// lastSeen may already be known from the cache
+		const lastSeen =
+			(this as unknown as { lastSeen: MaybeNotKnown<Date> }).lastSeen;
+		if (lastSeen) {
+			stats.lastSeen = lastSeen;
+		}
+
+		return stats;
 	}
 }
 
@@ -55,7 +78,7 @@ export interface NodeStatistics {
 
 export interface RouteStatistics {
 	/** The protocol and used data rate for this route */
-	protocolDataRate: ProtocolDataRate;
+	protocolDataRate?: ProtocolDataRate;
 	/** Which nodes are repeaters for this route */
 	repeaters: number[];
 

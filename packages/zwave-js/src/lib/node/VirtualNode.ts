@@ -2,15 +2,13 @@ import {
 	BasicCCValues,
 	type CCAPI,
 	type SetValueAPIOptions,
-	type ValueIDProperties,
-} from "@zwave-js/cc";
-import {
 	type SetValueResult,
 	SetValueStatus,
+	type ValueIDProperties,
 	supervisionResultToSetValueResult,
-} from "@zwave-js/cc/safe";
+} from "@zwave-js/cc";
 import {
-	type IVirtualNode,
+	type Protocols,
 	SecurityClass,
 	SupervisionStatus,
 	type TranslatedValueID,
@@ -28,9 +26,9 @@ import {
 	valueIdToString,
 } from "@zwave-js/core";
 import { distinct } from "alcalzone-shared/arrays";
-import type { Driver } from "../driver/Driver";
-import type { ZWaveNode } from "./Node";
-import { VirtualEndpoint } from "./VirtualEndpoint";
+import type { Driver } from "../driver/Driver.js";
+import type { ZWaveNode } from "./Node.js";
+import { VirtualEndpoint } from "./VirtualEndpoint.js";
 
 export interface VirtualValueID extends TranslatedValueID {
 	/** The metadata that belongs to this virtual value ID */
@@ -39,10 +37,33 @@ export interface VirtualValueID extends TranslatedValueID {
 	ccVersion: number;
 }
 
-function groupNodesBySecurityClass(
+export enum CommunicationProfile {
+	Mesh_S2_Unauthenticated = 0x00,
+	Mesh_S2_Authenticated = 0x01,
+	Mesh_S2_AccessControl = 0x02,
+	Mesh_S0_Legacy = 0x07,
+	LR_S2_Authenticated = 0x11,
+	LR_S2_AccessControl = 0x12,
+}
+
+export function getCommunicationProfile(
+	protocol: Protocols,
+	securityClass: SecurityClass,
+): CommunicationProfile {
+	// We assume that only valid combinations are passed
+	return (protocol << 4) | (securityClass & 0x0f);
+}
+
+export function getSecurityClassFromCommunicationProfile(
+	profile: CommunicationProfile,
+): SecurityClass {
+	return profile & 0x0f;
+}
+
+function groupNodesByCommunicationProfile(
 	nodes: Iterable<ZWaveNode>,
-): Map<SecurityClass, ZWaveNode[]> {
-	const ret = new Map<SecurityClass, ZWaveNode[]>();
+): Map<CommunicationProfile, ZWaveNode[]> {
+	const ret = new Map<CommunicationProfile, ZWaveNode[]>();
 
 	for (const node of nodes) {
 		const secClass = node.getHighestSecurityClass();
@@ -50,16 +71,17 @@ function groupNodesBySecurityClass(
 			continue;
 		}
 
-		if (!ret.has(secClass)) {
-			ret.set(secClass, []);
+		const profile = getCommunicationProfile(node.protocol, secClass);
+		if (!ret.has(profile)) {
+			ret.set(profile, []);
 		}
-		ret.get(secClass)!.push(node);
+		ret.get(profile)!.push(node);
 	}
 
 	return ret;
 }
 
-export class VirtualNode extends VirtualEndpoint implements IVirtualNode {
+export class VirtualNode extends VirtualEndpoint {
 	public constructor(
 		public readonly id: number | undefined,
 		driver: Driver,
@@ -77,22 +99,22 @@ export class VirtualNode extends VirtualEndpoint implements IVirtualNode {
 				// And omit nodes using Security S0 which does not support broadcast / multicast
 				&& n.getHighestSecurityClass() !== SecurityClass.S0_Legacy,
 		);
-		this.nodesBySecurityClass = groupNodesBySecurityClass(
+		this.nodesByCommunicationProfile = groupNodesByCommunicationProfile(
 			this.physicalNodes,
 		);
 
-		// If broadcasting is attempted with mixed security classes, automatically fall back to multicast
-		if (this.hasMixedSecurityClasses) this.id = undefined;
+		// If broadcasting is attempted with mixed security classes or protocols, automatically fall back to multicast
+		if (this.hasMixedCommunicationProfiles) this.id = undefined;
 	}
 
 	public readonly physicalNodes: readonly ZWaveNode[];
-	public readonly nodesBySecurityClass: ReadonlyMap<
-		SecurityClass,
-		readonly ZWaveNode[]
+	public readonly nodesByCommunicationProfile: ReadonlyMap<
+		CommunicationProfile,
+		ZWaveNode[]
 	>;
 
-	public get hasMixedSecurityClasses(): boolean {
-		return this.nodesBySecurityClass.size > 1;
+	public get hasMixedCommunicationProfiles(): boolean {
+		return this.nodesByCommunicationProfile.size > 1;
 	}
 
 	/**
@@ -176,15 +198,10 @@ export class VirtualNode extends VirtualEndpoint implements IVirtualNode {
 				options,
 			);
 
-			// api.setValue could technically return a SupervisionResult
-			// but supervision isn't used for multicast / broadcast
-
-			// FIXME: It just may for S2 multicast
-
 			if (api.isSetValueOptimistic(valueId)) {
 				// If the call did not throw, assume that the call was successful and remember the new value
 				// for each node that was affected by this command
-				const affectedNodes = endpointInstance.node.physicalNodes
+				const affectedNodes = this.physicalNodes
 					.filter((node) =>
 						node
 							.getEndpoint(endpointInstance.index)
@@ -205,7 +222,7 @@ export class VirtualNode extends VirtualEndpoint implements IVirtualNode {
 					api.isSetValueOptimistic(valueId)
 					// For successful supervised commands, we know that an optimistic update is ok
 					&& (supervisedAndSuccessful
-						// For unsupervised commands that did not fail, we let the applciation decide whether
+						// For unsupervised commands that did not fail, we let the application decide whether
 						// to update related value optimistically
 						|| (!this.driver.options.disableOptimisticValueUpdate
 							&& result == undefined));
@@ -219,14 +236,14 @@ export class VirtualNode extends VirtualEndpoint implements IVirtualNode {
 
 				// Verify the current value after a delay, unless...
 				// ...the command was supervised and successful
-				// ...and the CC API decides not to verify anyways
+				// ...and the CC API decides not to verify anyway
 				if (
 					!supervisedCommandSucceeded(result)
 					|| hooks.forceVerifyChanges?.()
 				) {
 					// Let the CC API implementation handle the verification.
 					// It may still decide not to do it.
-					await hooks.verifyChanges?.();
+					await hooks.verifyChanges?.(result);
 				}
 			}
 
@@ -306,7 +323,7 @@ export class VirtualNode extends VirtualEndpoint implements IVirtualNode {
 		const exposedEndpoints = distinct(
 			[...ret.values()]
 				.map((v) => v.endpoint)
-				.filter((e): e is number => e !== undefined),
+				.filter((e) => e !== undefined),
 		);
 		for (const endpoint of exposedEndpoints) {
 			// TODO: This should be defined in the Basic CC file
@@ -344,8 +361,9 @@ export class VirtualNode extends VirtualEndpoint implements IVirtualNode {
 				ZWaveErrorCodes.Argument_Invalid,
 			);
 		}
-		// Zero is the root endpoint - i.e. this node
-		if (index === 0) return this;
+		// Zero is the root endpoint - i.e. this node. Also accept undefined if an application misbehaves
+		if (!index) return this;
+
 		// Check if the Multi Channel CC interviews for all nodes are completed,
 		// because we don't have all the information before that
 		if (!this.isMultiChannelInterviewComplete) {

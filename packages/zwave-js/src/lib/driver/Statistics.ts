@@ -1,5 +1,4 @@
-import { throttle } from "@zwave-js/shared";
-import type EventEmitter from "node:events";
+import { type TypedEventTarget, throttle } from "@zwave-js/shared";
 
 /** Mixin to provide statistics functionality. Requires the base class to extend EventEmitter. */
 export abstract class StatisticsHost<T> {
@@ -20,12 +19,18 @@ export abstract class StatisticsHost<T> {
 		return [];
 	}
 
+	/** Can be overridden in derived classes to specify how to transform the internal statistics before emitting them to applications. */
+	protected transformBeforeEmit(statistics: Readonly<T>): T {
+		// No transformation by default
+		return statistics;
+	}
+
 	private _emitUpdate: ((stat: T) => void) | undefined;
 	public updateStatistics(updater: (current: Readonly<T>) => T): void {
 		this._statistics = updater(this._statistics ?? this.createEmpty());
 		if (!this._emitUpdate) {
 			this._emitUpdate = throttle(
-				(this as unknown as EventEmitter).emit.bind(
+				(this as unknown as TypedEventTarget<any>).emit.bind(
 					this,
 					"statistics updated",
 					...this.getAdditionalEventArgs(),
@@ -34,7 +39,7 @@ export abstract class StatisticsHost<T> {
 				true,
 			);
 		}
-		this._emitUpdate(this._statistics);
+		this._emitUpdate(this.transformBeforeEmit(this._statistics));
 	}
 
 	public incrementStatistics(property: keyof T): void {

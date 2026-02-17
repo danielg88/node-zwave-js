@@ -3,21 +3,17 @@ import {
 	type MaybeNotKnown,
 	TransmitOptions,
 	validatePayload,
-} from "@zwave-js/core/safe";
-import type { ZWaveHost } from "@zwave-js/host/safe";
-import { CCAPI } from "../lib/API";
-import {
-	CommandClass,
-	type CommandClassOptions,
-	gotDeserializationOptions,
-} from "../lib/CommandClass";
+} from "@zwave-js/core";
+import { CCAPI } from "../lib/API.js";
+import { type CCRaw, CommandClass } from "../lib/CommandClass.js";
 import {
 	API,
 	CCCommand,
 	commandClass,
 	implementedVersion,
-} from "../lib/CommandClassDecorators";
-import { DeviceResetLocallyCommand } from "../lib/_Types";
+} from "../lib/CommandClassDecorators.js";
+import { DeviceResetLocallyCommand } from "../lib/_Types.js";
+import type { CCParsingContext } from "../lib/traits.js";
 
 // @noInterview: There is no interview procedure
 
@@ -39,22 +35,25 @@ export class DeviceResetLocallyCCAPI extends CCAPI {
 			DeviceResetLocallyCommand.Notification,
 		);
 
-		const cc = new DeviceResetLocallyCCNotification(this.applHost, {
+		const cc = new DeviceResetLocallyCCNotification({
 			nodeId: this.endpoint.nodeId,
-			endpoint: this.endpoint.index,
+			endpointIndex: this.endpoint.index,
 		});
 
 		try {
-			await this.applHost.sendCommand(cc, {
+			// This command is sent immediately before a hard reset of the controller.
+			// If we don't wait for a callback (ack), the controller locks up when hard-resetting.
+			await this.host.sendCommand(cc, {
 				...this.commandOptions,
-				// Seems we need these options or some nodes won't accept the nonce
-				transmitOptions: TransmitOptions.DEFAULT_NOACK,
+				// Do not fall back to explorer frames
+				transmitOptions: TransmitOptions.ACK
+					| TransmitOptions.AutoRoute,
 				// Only try sending once
 				maxSendAttempts: 1,
 				// We don't want failures causing us to treat the node as asleep or dead
 				changeNodeStatusOnMissingACK: false,
 			});
-		} catch (e) {
+		} catch {
 			// Don't care
 		}
 	}
@@ -70,16 +69,20 @@ export class DeviceResetLocallyCC extends CommandClass {
 
 @CCCommand(DeviceResetLocallyCommand.Notification)
 export class DeviceResetLocallyCCNotification extends DeviceResetLocallyCC {
-	public constructor(host: ZWaveHost, options: CommandClassOptions) {
-		super(host, options);
+	// @noLogEntry: This CC has no properties to log
 
-		if (gotDeserializationOptions(options)) {
-			// We need to make sure this doesn't get parsed accidentally, e.g. because of a bit flip
+	public static from(
+		raw: CCRaw,
+		ctx: CCParsingContext,
+	): DeviceResetLocallyCCNotification {
+		// We need to make sure this doesn't get parsed accidentally, e.g. because of a bit flip
 
-			// This CC has no payload
-			validatePayload(this.payload.length === 0);
-			// It MUST be issued by the root device
-			validatePayload(this.endpointIndex === 0);
-		}
+		// This CC has no payload
+		validatePayload(raw.payload.length === 0);
+		// The driver ensures before handling it that it is only received from the root device
+
+		return new this({
+			nodeId: ctx.sourceNodeId,
+		});
 	}
 }

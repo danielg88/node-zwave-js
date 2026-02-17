@@ -29,27 +29,26 @@
 		},
 		{
 			"#": "4",
-			"label": "Temperature & Humidity Reporting",
+			"label": "Temperature Reporting",
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 3,
-			"defaultValue": 2,
-			"unsigned": true,
+			"defaultValue": 0,
 			"options": [
 				{
 					"label": "Disable",
 					"value": 0
 				},
 				{
-					"label": "Enable - change threshold reporting",
+					"label": "Enable - Change threshold reporting",
 					"value": 1
 				},
 				{
-					"label": "Enable - timed reporting of actual values",
+					"label": "Enable - Timed reporting of actual values",
 					"value": 2
 				},
 				{
-					"label": "Enable - timed reporting of average values",
+					"label": "Enable - Timed reporting of average values",
 					"value": 3
 				}
 			]
@@ -66,7 +65,7 @@
 		{
 			"#": "7",
 			"label": "High Temperature Threshold",
-			"valueSize": 2,
+			"valueSize": 1,
 			"unit": "°C",
 			"minValue": -20,
 			"maxValue": 80,
@@ -75,7 +74,7 @@
 		{
 			"#": "8",
 			"label": "Low Temperature Threshold",
-			"valueSize": 2,
+			"valueSize": 1,
 			"unit": "°C",
 			"minValue": -20,
 			"maxValue": 60,
@@ -83,13 +82,13 @@
 		},
 		{
 			"#": "26",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Reporting Threshold",
 			"valueSize": 1,
 			"unit": "0.1 °C",
 			"minValue": 5,
 			"maxValue": 100,
-			"defaultValue": 20,
-			"unsigned": true
+			"defaultValue": 20
 		},
 		{
 			"#": "27",
@@ -98,8 +97,7 @@
 			"unit": "0.1 °C",
 			"minValue": 5,
 			"maxValue": 100,
-			"defaultValue": 20,
-			"unsigned": true
+			"defaultValue": 20
 		},
 		{
 			"#": "12",
@@ -114,8 +112,7 @@
 			"valueSize": 1,
 			"minValue": 1,
 			"maxValue": 100,
-			"defaultValue": 10,
-			"unsigned": true
+			"defaultValue": 10
 		},
 		{
 			"#": "14",
@@ -125,7 +122,6 @@
 			"minValue": 0,
 			"maxValue": 120,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -143,7 +139,6 @@
 			"label": "Supervision Commands",
 			"valueSize": 1,
 			"defaultValue": 1,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -167,7 +162,6 @@
 			"minValue": 0,
 			"maxValue": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Normal operation",
@@ -181,6 +175,7 @@
 		},
 		{
 			"#": "24",
+			"$purpose": "calibration.temperature",
 			"label": "Temperature Offset Value",
 			"valueSize": 1,
 			"unit": "0.1 °C",
@@ -190,20 +185,20 @@
 		},
 		{
 			"#": "25",
+			"$purpose": "reporting_interval.temperature",
 			"label": "Temperature Reporting Interval",
 			"valueSize": 2,
 			"unit": "minutes",
 			"minValue": 15,
 			"maxValue": 1440,
-			"defaultValue": 1440,
-			"unsigned": true
+			"defaultValue": 1440
 		}
 	],
 	"metadata": {
-		"inclusion": "Place the controller into inclusion mode and perform the \"wake up\" pattern as described below.\n1. Take the magnet and move it to the rounded edge and wait for the blink, then move the magnet away.\n2. Repeat this 3 times. A final short blink will confirm that the inclusion was successful",
-		"exclusion": "Place the controller into exclusion mode and perform the \"wake up\" pattern as described below.\n1. Take the magnet and move it to the rounded edge and wait for the blink, then move the magnet away.\n2. Repeat this 3 times. A final short blink will confirm that the exclusion was successful",
-		"reset": "Follow the instructions for Wake Up above, but on the 3rd repetition, keep the magnet at the rounded edge for 10 seconds. A long LED signal indicates success",
-		"wakeup": "Place a magnet at the rounded edge. When the LED blinks, move the magnet away. Repeat a total of 3 times within 10 seconds, A LED blink indicates success.",
+		"inclusion": "Take the magnet and move it to the rounded edge and wait for the blink, then move the magnet away and repeat this 3 times. A final short blink will confirm successful inclusion.",
+		"exclusion": "Take the magnet and move it to the rounded edge and wait for the blink, then move the magnet away and repeat this 3 times. A final short blink will confirm successful exclusion.",
+		"reset": "1. Take the magnet and move it to the rounded edge and wait for the blink, then move the magnet away\n2. Repeat this 3 times\n3. On the 3rd repetition, keep the magnet at the rounded edge for 10 seconds\n4. A long LED signal indicates success",
+		"wakeup": "1. Place a magnet at the rounded edge\n2. When the LED blinks, move the magnet away\n3. Repeat a total of 3 times within 10 seconds\n4. A LED blink indicates success",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=product_documents/4301/Strips%20Drip%20700%20manual.pdf"
 	}
 }

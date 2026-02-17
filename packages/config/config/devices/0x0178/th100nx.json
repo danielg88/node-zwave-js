@@ -17,13 +17,13 @@
 	"paramInformation": [
 		{
 			"#": "1",
+			"$purpose": "reporting_interval.battery",
 			"label": "Time Between Battery Reports",
 			"valueSize": 1,
 			"unit": "hours",
 			"minValue": 0,
 			"maxValue": 127,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disabled",
@@ -99,7 +99,6 @@
 			"minValue": 0,
 			"maxValue": 5,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disabled",
@@ -112,7 +111,6 @@
 			"label": "Temperature Units",
 			"valueSize": 1,
 			"defaultValue": 1,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -127,9 +125,10 @@
 		},
 		{
 			"#": "8",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Delta Report Threshold (Group 1)",
-			"unit": "0.1°",
 			"valueSize": 1,
+			"unit": "0.1°",
 			"minValue": 1,
 			"maxValue": 200,
 			"defaultValue": 10,
@@ -137,13 +136,13 @@
 		},
 		{
 			"#": "9",
+			"$purpose": "reporting_interval.temperature",
 			"label": "Periodic Temperature Report Interval (Group 1)",
-			"unit": "minutes",
 			"valueSize": 1,
+			"unit": "minutes",
 			"minValue": 0,
 			"maxValue": 120,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disabled",
@@ -153,23 +152,23 @@
 		},
 		{
 			"#": "10",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Delta Report Threshold (Group 2)",
 			"valueSize": 1,
 			"unit": "0.1°",
 			"minValue": 0,
 			"maxValue": 50,
-			"defaultValue": 10,
-			"unsigned": true
+			"defaultValue": 10
 		},
 		{
 			"#": "11",
+			"$purpose": "reporting_interval.temperature",
 			"label": "Periodic Temperature Report Interval (Group 2)",
-			"unit": "minutes",
 			"valueSize": 1,
+			"unit": "minutes",
 			"minValue": 0,
 			"maxValue": 120,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disabled",
@@ -185,7 +184,6 @@
 			"minValue": 0,
 			"maxValue": 100,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disabled",
@@ -201,7 +199,6 @@
 			"minValue": 0,
 			"maxValue": 100,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disabled",
@@ -217,7 +214,6 @@
 			"minValue": 0,
 			"maxValue": 100,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disabled",
@@ -233,7 +229,6 @@
 			"minValue": 0,
 			"maxValue": 100,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disabled",
@@ -243,23 +238,23 @@
 		},
 		{
 			"#": "16",
+			"$purpose": "reporting_threshold.humidity",
 			"label": "Group 1 Humidity Threshold",
 			"valueSize": 1,
 			"unit": "%",
 			"minValue": 1,
 			"maxValue": 50,
-			"defaultValue": 5,
-			"unsigned": true
+			"defaultValue": 5
 		},
 		{
 			"#": "17",
+			"$purpose": "reporting_interval.humidity",
 			"label": "Group 1 Humidity Report Interval",
 			"valueSize": 1,
 			"unit": "minutes",
 			"minValue": 0,
 			"maxValue": 120,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disabled",
@@ -269,23 +264,23 @@
 		},
 		{
 			"#": "18",
+			"$purpose": "reporting_threshold.humidity",
 			"label": "Group 3 Humidity Threshold",
 			"valueSize": 1,
 			"unit": "%",
 			"minValue": 1,
 			"maxValue": 30,
-			"defaultValue": 5,
-			"unsigned": true
+			"defaultValue": 5
 		},
 		{
 			"#": "19",
+			"$purpose": "reporting_interval.humidity",
 			"label": "Group 3 Humidity Report Interval",
 			"valueSize": 1,
 			"unit": "minutes",
 			"minValue": 0,
 			"maxValue": 120,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disabled",
@@ -299,29 +294,29 @@
 			"description": "Determines which combination of Basic Set commands will be sent",
 			"valueSize": 1,
 			"defaultValue": 1,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "Enable Parameters 2, 5, 12, 15",
+					"label": "Enable parameters 2, 5, 12, 15",
 					"value": 1
 				},
 				{
-					"label": "Enable Parameters 2, 5, 13, 14",
+					"label": "Enable parameters 2, 5, 13, 14",
 					"value": 2
 				},
 				{
-					"label": "Enable Parameters 3, 4, 12, 15",
+					"label": "Enable parameters 3, 4, 12, 15",
 					"value": 3
 				},
 				{
-					"label": "Enable Parameters 3, 4, 13, 14",
+					"label": "Enable parameters 3, 4, 13, 14",
 					"value": 4
 				}
 			]
 		},
 		{
 			"#": "21",
+			"$purpose": "calibration.temperature",
 			"label": "Temperature Offset Correction",
 			"description": "Correct deviations in the device's temperature reading.",
 			"valueSize": 1,
@@ -333,6 +328,7 @@
 		},
 		{
 			"#": "22",
+			"$purpose": "calibration.humidity",
 			"label": "Humidity Offset Correction",
 			"description": "Correct deviations in the device's humidity reading.",
 			"valueSize": 1,
@@ -349,8 +345,7 @@
 			"unit": "minutes",
 			"minValue": 1,
 			"maxValue": 60,
-			"defaultValue": 30,
-			"unsigned": true
+			"defaultValue": 30
 		}
 	],
 	"metadata": {

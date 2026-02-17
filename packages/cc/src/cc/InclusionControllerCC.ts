@@ -1,29 +1,29 @@
 import {
 	CommandClasses,
+	type GetValueDB,
+	type MaybeNotKnown,
 	type MessageOrCCLogEntry,
+	type WithAddress,
 	validatePayload,
 } from "@zwave-js/core";
-import { type MaybeNotKnown } from "@zwave-js/core/safe";
-import type { ZWaveApplicationHost, ZWaveHost } from "@zwave-js/host";
-import { getEnumMemberName } from "@zwave-js/shared";
-import { CCAPI } from "../lib/API";
-import {
-	type CCCommandOptions,
-	CommandClass,
-	type CommandClassDeserializationOptions,
-	gotDeserializationOptions,
-} from "../lib/CommandClass";
+import { Bytes, getEnumMemberName } from "@zwave-js/shared";
+import { CCAPI } from "../lib/API.js";
+import { type CCRaw, CommandClass } from "../lib/CommandClass.js";
 import {
 	API,
 	CCCommand,
 	commandClass,
 	implementedVersion,
-} from "../lib/CommandClassDecorators";
+} from "../lib/CommandClassDecorators.js";
 import {
 	InclusionControllerCommand,
 	InclusionControllerStatus,
 	InclusionControllerStep,
-} from "../lib/_Types";
+} from "../lib/_Types.js";
+import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
+
+// This CC should not be used directly from user code
+/* eslint-disable @zwave-js/ccapi-validate-args */
 
 @commandClass(CommandClasses["Inclusion Controller"])
 @implementedVersion(1)
@@ -54,13 +54,13 @@ export class InclusionControllerCCAPI extends CCAPI {
 			InclusionControllerCommand.Initiate,
 		);
 
-		const cc = new InclusionControllerCCInitiate(this.applHost, {
+		const cc = new InclusionControllerCCInitiate({
 			nodeId: this.endpoint.nodeId,
-			endpoint: this.endpoint.index,
+			endpointIndex: this.endpoint.index,
 			includedNodeId: nodeId,
 			step,
 		});
-		await this.applHost.sendCommand(cc, this.commandOptions);
+		await this.host.sendCommand(cc, this.commandOptions);
 	}
 
 	/** Indicate to the other node that the given inclusion step has been completed */
@@ -73,17 +73,18 @@ export class InclusionControllerCCAPI extends CCAPI {
 			InclusionControllerCommand.Complete,
 		);
 
-		const cc = new InclusionControllerCCComplete(this.applHost, {
+		const cc = new InclusionControllerCCComplete({
 			nodeId: this.endpoint.nodeId,
-			endpoint: this.endpoint.index,
+			endpointIndex: this.endpoint.index,
 			step,
 			status,
 		});
-		await this.applHost.sendCommand(cc, this.commandOptions);
+		await this.host.sendCommand(cc, this.commandOptions);
 	}
 }
 
-interface InclusionControllerCCCompleteOptions extends CCCommandOptions {
+// @publicAPI
+export interface InclusionControllerCCCompleteOptions {
 	step: InclusionControllerStep;
 	status: InclusionControllerStatus;
 }
@@ -91,36 +92,43 @@ interface InclusionControllerCCCompleteOptions extends CCCommandOptions {
 @CCCommand(InclusionControllerCommand.Complete)
 export class InclusionControllerCCComplete extends InclusionControllerCC {
 	public constructor(
-		host: ZWaveHost,
-		options:
-			| CommandClassDeserializationOptions
-			| InclusionControllerCCCompleteOptions,
+		options: WithAddress<InclusionControllerCCCompleteOptions>,
 	) {
-		super(host, options);
-		if (gotDeserializationOptions(options)) {
-			validatePayload(this.payload.length >= 2);
-			this.step = this.payload[0];
-			validatePayload.withReason("Invalid inclusion controller step")(
-				this.step in InclusionControllerStep,
-			);
-			this.status = this.payload[1];
-		} else {
-			this.step = options.step;
-			this.status = options.status;
-		}
+		super(options);
+		this.step = options.step;
+		this.status = options.status;
+	}
+
+	public static from(
+		raw: CCRaw,
+		ctx: CCParsingContext,
+	): InclusionControllerCCComplete {
+		validatePayload(raw.payload.length >= 2);
+		const step: InclusionControllerStep = raw.payload[0];
+
+		validatePayload.withReason("Invalid inclusion controller step")(
+			step in InclusionControllerStep,
+		);
+		const status: InclusionControllerStatus = raw.payload[1];
+
+		return new this({
+			nodeId: ctx.sourceNodeId,
+			step,
+			status,
+		});
 	}
 
 	public step: InclusionControllerStep;
 	public status: InclusionControllerStatus;
 
-	public serialize(): Buffer {
-		this.payload = Buffer.from([this.step, this.status]);
-		return super.serialize();
+	public serialize(ctx: CCEncodingContext): Promise<Bytes> {
+		this.payload = Bytes.from([this.step, this.status]);
+		return super.serialize(ctx);
 	}
 
-	public toLogEntry(applHost: ZWaveApplicationHost): MessageOrCCLogEntry {
+	public toLogEntry(ctx?: GetValueDB): MessageOrCCLogEntry {
 		return {
-			...super.toLogEntry(applHost),
+			...super.toLogEntry(ctx),
 			message: {
 				step: getEnumMemberName(InclusionControllerStep, this.step),
 				status: getEnumMemberName(
@@ -132,7 +140,8 @@ export class InclusionControllerCCComplete extends InclusionControllerCC {
 	}
 }
 
-interface InclusionControllerCCInitiateOptions extends CCCommandOptions {
+// @publicAPI
+export interface InclusionControllerCCInitiateOptions {
 	includedNodeId: number;
 	step: InclusionControllerStep;
 }
@@ -140,36 +149,43 @@ interface InclusionControllerCCInitiateOptions extends CCCommandOptions {
 @CCCommand(InclusionControllerCommand.Initiate)
 export class InclusionControllerCCInitiate extends InclusionControllerCC {
 	public constructor(
-		host: ZWaveHost,
-		options:
-			| CommandClassDeserializationOptions
-			| InclusionControllerCCInitiateOptions,
+		options: WithAddress<InclusionControllerCCInitiateOptions>,
 	) {
-		super(host, options);
-		if (gotDeserializationOptions(options)) {
-			validatePayload(this.payload.length >= 2);
-			this.includedNodeId = this.payload[0];
-			this.step = this.payload[1];
-			validatePayload.withReason("Invalid inclusion controller step")(
-				this.step in InclusionControllerStep,
-			);
-		} else {
-			this.includedNodeId = options.includedNodeId;
-			this.step = options.step;
-		}
+		super(options);
+		this.includedNodeId = options.includedNodeId;
+		this.step = options.step;
+	}
+
+	public static from(
+		raw: CCRaw,
+		ctx: CCParsingContext,
+	): InclusionControllerCCInitiate {
+		validatePayload(raw.payload.length >= 2);
+		const includedNodeId = raw.payload[0];
+		const step: InclusionControllerStep = raw.payload[1];
+
+		validatePayload.withReason("Invalid inclusion controller step")(
+			step in InclusionControllerStep,
+		);
+
+		return new this({
+			nodeId: ctx.sourceNodeId,
+			includedNodeId,
+			step,
+		});
 	}
 
 	public includedNodeId: number;
 	public step: InclusionControllerStep;
 
-	public serialize(): Buffer {
-		this.payload = Buffer.from([this.includedNodeId, this.step]);
-		return super.serialize();
+	public serialize(ctx: CCEncodingContext): Promise<Bytes> {
+		this.payload = Bytes.from([this.includedNodeId, this.step]);
+		return super.serialize(ctx);
 	}
 
-	public toLogEntry(applHost: ZWaveApplicationHost): MessageOrCCLogEntry {
+	public toLogEntry(ctx?: GetValueDB): MessageOrCCLogEntry {
 		return {
-			...super.toLogEntry(applHost),
+			...super.toLogEntry(ctx),
 			message: {
 				"included node id": this.includedNodeId,
 				step: getEnumMemberName(InclusionControllerStep, this.step),

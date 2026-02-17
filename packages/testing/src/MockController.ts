@@ -1,20 +1,37 @@
-import { type ICommandClass, MAX_SUPERVISION_SESSION_ID } from "@zwave-js/core";
-import type { ZWaveHost } from "@zwave-js/host";
 import {
+	type CCId,
+	type MaybeNotKnown,
+	NOT_KNOWN,
+	NodeIDType,
+	SecurityClass,
+	SecurityManager,
+	SecurityManager2,
+	type SecurityManagers,
+	randomBytes,
+	securityClassOrder,
+} from "@zwave-js/core";
+import {
+	type FunctionType,
 	Message,
+	type MessageEncodingContext,
 	MessageHeaders,
 	MessageOrigin,
-	SerialAPIParser,
+	type MessageParsingContext,
+	type ZWaveSerialStream,
 } from "@zwave-js/serial";
-import type { MockPortBinding } from "@zwave-js/serial/mock";
-import { AsyncQueue } from "@zwave-js/shared";
-import { TimedExpectation, createWrappingCounter } from "@zwave-js/shared/safe";
+import type { MockPort } from "@zwave-js/serial/mock";
+import {
+	AsyncQueue,
+	type BytesView,
+	TimedExpectation,
+	isAbortError,
+} from "@zwave-js/shared";
 import { wait } from "alcalzone-shared/async";
 import {
 	type MockControllerCapabilities,
 	getDefaultMockControllerCapabilities,
-} from "./MockControllerCapabilities";
-import type { MockNode } from "./MockNode";
+} from "./MockControllerCapabilities.js";
+import type { MockNode, NodePendingInclusion } from "./MockNode.js";
 import {
 	type LazyMockZWaveFrame,
 	MOCK_FRAME_ACK_TIMEOUT,
@@ -24,49 +41,91 @@ import {
 	type MockZWaveRequestFrame,
 	createMockZWaveAckFrame,
 	unlazyMockZWaveFrame,
-} from "./MockZWaveFrame";
+} from "./MockZWaveFrame.js";
 
 export interface MockControllerOptions {
-	serial: MockPortBinding;
+	mockPort: MockPort;
+	serial: ZWaveSerialStream;
+	// serial: MockPortBinding;
 	ownNodeId?: number;
 	homeId?: number;
 	capabilities?: Partial<MockControllerCapabilities>;
+
+	securityKeys?: {
+		S2_AccessControl?: BytesView;
+		S2_Authenticated?: BytesView;
+		S2_Unauthenticated?: BytesView;
+		S0_Legacy?: BytesView;
+	};
 }
 
 /** A mock Z-Wave controller which interacts with {@link MockNode}s and can be controlled via a {@link MockSerialPort} */
 export class MockController {
-	public constructor(options: MockControllerOptions) {
+	public static async create(
+		options: MockControllerOptions,
+	): Promise<MockController> {
+		const ret = new MockController(options);
+		await ret.setupSecurityManagers();
+		return ret;
+	}
+
+	private constructor(options: MockControllerOptions) {
+		this._options = options;
+		this.mockPort = options.mockPort;
 		this.serial = options.serial;
-		// Pipe the serial data through a parser, so we get complete message buffers or headers out the other end
-		this.serialParser = new SerialAPIParser();
-		this.serial.on("write", (data) => {
-			this.serialParser.write(data);
-		});
-		this.serialParser.on("data", (data) => this.serialOnData(data));
 
-		// Set up the fake host
-		// const valuesStorage = new Map();
-		// const metadataStorage = new Map();
-		// const valueDBCache = new Map<number, ValueDB>();
-		const supervisionSessionIDs = new Map<number, () => number>();
+		void this.handleSerialData();
 
-		this.host = {
-			ownNodeId: options.ownNodeId ?? 1,
-			homeId: options.homeId ?? 0x7e571000,
-			securityManager: undefined,
-			securityManager2: undefined,
-			// nodes: this.nodes as any,
-			getNextCallbackId: () => 1,
-			getNextSupervisionSessionId: (nodeId) => {
-				if (!supervisionSessionIDs.has(nodeId)) {
-					supervisionSessionIDs.set(
-						nodeId,
-						createWrappingCounter(MAX_SUPERVISION_SESSION_ID, true),
-					);
-				}
-				return supervisionSessionIDs.get(nodeId)!();
+		this.ownNodeId = options.ownNodeId ?? 1;
+		this.homeId = options.homeId ?? 0x7e571000;
+
+		this.capabilities = {
+			...getDefaultMockControllerCapabilities(),
+			...options.capabilities,
+		};
+
+		const securityClasses = new Map<number, Map<SecurityClass, boolean>>();
+		const requestStorage = new Map<FunctionType, Record<string, unknown>>();
+
+		const self = this;
+		this.encodingContext = {
+			homeId: this.homeId,
+			ownNodeId: this.ownNodeId,
+			// TODO: LR is not supported in mocks
+			nodeIdType: NodeIDType.Short,
+			hasSecurityClass(
+				nodeId: number,
+				securityClass: SecurityClass,
+			): MaybeNotKnown<boolean> {
+				return (
+					securityClasses.get(nodeId)?.get(securityClass) ?? NOT_KNOWN
+				);
 			},
-			getSafeCCVersion: () => 100,
+			setSecurityClass(
+				nodeId: number,
+				securityClass: SecurityClass,
+				granted: boolean,
+			): void {
+				if (!securityClasses.has(nodeId)) {
+					securityClasses.set(nodeId, new Map());
+				}
+				securityClasses.get(nodeId)!.set(securityClass, granted);
+			},
+			getHighestSecurityClass(
+				nodeId: number,
+			): MaybeNotKnown<SecurityClass> {
+				const map = securityClasses.get(nodeId);
+				if (!map?.size) return undefined;
+				let missingSome = false;
+				for (const secClass of securityClassOrder) {
+					if (map.get(secClass) === true) return secClass;
+					if (!map.has(secClass)) {
+						missingSome = true;
+					}
+				}
+				// If we don't have the info for every security class, we don't know the highest one yet
+				return missingSome ? undefined : SecurityClass.None;
+			},
 			getSupportedCCVersion: (cc, nodeId, endpointIndex = 0) => {
 				if (!this.nodes.has(nodeId)) {
 					return 0;
@@ -75,38 +134,99 @@ export class MockController {
 				const endpoint = node.endpoints.get(endpointIndex);
 				return (endpoint ?? node).implementedCCs.get(cc)?.version ?? 0;
 			},
-			isCCSecure: () => false,
-			// TODO: We don't care about security classes on the controller
-			// This is handled by the nodes hosts
-			getHighestSecurityClass: () => undefined,
-			hasSecurityClass: () => false,
-			// eslint-disable-next-line @typescript-eslint/no-empty-function
-			setSecurityClass: () => {},
-			// getValueDB: (nodeId) => {
-			// 	if (!valueDBCache.has(nodeId)) {
-			// 		valueDBCache.set(
-			// 			nodeId,
-			// 			new ValueDB(
-			// 				nodeId,
-			// 				valuesStorage as any,
-			// 				metadataStorage as any,
-			// 			),
-			// 		);
-			// 	}
-			// 	return valueDBCache.get(nodeId)!;
-			// },
+			getDeviceConfig: () => undefined,
+			get securityManager() {
+				return self.securityManagers.securityManager;
+			},
+			get securityManager2() {
+				return self.securityManagers.securityManager2;
+			},
+			get securityManagerLR() {
+				return self.securityManagers.securityManagerLR;
+			},
+		};
+		this.parsingContext = {
+			...this.encodingContext,
+			// FIXME: Take from the controller capabilities
+			sdkVersion: undefined,
+			requestStorage,
 		};
 
-		this.capabilities = {
-			...getDefaultMockControllerCapabilities(),
-			...options.capabilities,
-		};
-
-		void this.execute();
+		void this.execute().catch((e) => {
+			console.error(e);
+		});
 	}
 
-	public readonly serial: MockPortBinding;
-	private readonly serialParser: SerialAPIParser;
+	private _options: MockControllerOptions;
+
+	public homeId: number;
+	public ownNodeId: number;
+
+	public securityManagers: SecurityManagers = {
+		securityManager: undefined,
+		securityManager2: undefined,
+		securityManagerLR: undefined,
+	};
+
+	private async setupSecurityManagers(): Promise<void> {
+		// Set up security managers depending on the provided keys
+		let securityManager: SecurityManager | undefined;
+		if (this._options.securityKeys?.S0_Legacy) {
+			securityManager = new SecurityManager({
+				ownNodeId: this.ownNodeId,
+				networkKey: this._options.securityKeys.S0_Legacy,
+				// Use a high nonce timeout to allow debugging tests more easily
+				nonceTimeout: 100000,
+			});
+		}
+
+		let securityManager2: SecurityManager2 | undefined = undefined;
+		if (
+			this._options.securityKeys?.S2_AccessControl
+			|| this._options.securityKeys?.S2_Authenticated
+			|| this._options.securityKeys?.S2_Unauthenticated
+		) {
+			securityManager2 = await SecurityManager2.create();
+			if (this._options.securityKeys.S2_AccessControl) {
+				await securityManager2.setKey(
+					SecurityClass.S2_AccessControl,
+					this._options.securityKeys.S2_AccessControl,
+				);
+			}
+			if (this._options.securityKeys.S2_Authenticated) {
+				await securityManager2.setKey(
+					SecurityClass.S2_Authenticated,
+					this._options.securityKeys.S2_Authenticated,
+				);
+			}
+			if (this._options.securityKeys.S2_Unauthenticated) {
+				await securityManager2.setKey(
+					SecurityClass.S2_Unauthenticated,
+					this._options.securityKeys.S2_Unauthenticated,
+				);
+			}
+			if (this._options.securityKeys.S0_Legacy) {
+				await securityManager2.setKey(
+					SecurityClass.S0_Legacy,
+					this._options.securityKeys.S0_Legacy,
+				);
+			}
+		}
+
+		const securityManagerLR: SecurityManager | undefined = undefined;
+
+		this.securityManagers = {
+			securityManager,
+			securityManager2,
+			securityManagerLR,
+		};
+	}
+
+	public encodingContext: MessageEncodingContext;
+	public parsingContext: MessageParsingContext;
+
+	public readonly mockPort: MockPort;
+	public readonly serial: ZWaveSerialStream;
 
 	private expectedHostACKs: TimedExpectation[] = [];
 	private expectedHostMessages: TimedExpectation<Message, Message>[] = [];
@@ -126,7 +246,10 @@ export class MockController {
 	>();
 
 	/** Records the messages received from the host to perform assertions on them */
-	private receivedHostMessages: Message[] = [];
+	private _receivedHostMessages: Message[] = [];
+	public get receivedHostMessages(): readonly Readonly<Message>[] {
+		return this._receivedHostMessages;
+	}
 
 	private _nodes = new Map<number, MockNode>();
 	public get nodes(): ReadonlyMap<number, MockNode> {
@@ -141,22 +264,53 @@ export class MockController {
 		this._nodes.delete(node.id);
 	}
 
-	public readonly host: ZWaveHost;
-
 	public readonly capabilities: MockControllerCapabilities;
 
 	/** Can be used by behaviors to store controller related state */
 	public readonly state = new Map<string, unknown>();
 
+	/** Node info for the node that is pending inclusion. Set this before starting inclusion to simulate a node joining. */
+	public nodePendingInclusion: NodePendingInclusion | undefined;
+
 	/** Controls whether the controller automatically ACKs messages from the host before handling them */
 	public autoAckHostMessages: boolean = true;
 	/** Controls whether the controller automatically ACKs node frames before handling them */
 	public autoAckNodeFrames: boolean = true;
+	/** Allows reproducing issues with the 7.19.x firmware where the high nibble of the ACK after soft-reset is corrupted */
+	public corruptACK: boolean = false;
+
+	private async handleSerialData(): Promise<void> {
+		try {
+			read: for await (const data of this.mockPort.readable) {
+				// Execute hooks for inspecting the raw data first
+				for (const behavior of this.behaviors) {
+					if (await behavior.onHostData?.(this, data)) {
+						continue read;
+					}
+				}
+
+				if (data.length === 1) {
+					const header = data[0];
+					switch (header) {
+						case MessageHeaders.ACK:
+						case MessageHeaders.NAK:
+						case MessageHeaders.CAN:
+							void this.serialOnData(header);
+							continue;
+					}
+				}
+				void this.serialOnData(data);
+			}
+		} catch (e) {
+			if (isAbortError(e)) return;
+			throw e;
+		}
+	}
 
 	/** Gets called when parsed/chunked data is received from the serial port */
 	private async serialOnData(
 		data:
-			| Buffer
+			| BytesView
 			| MessageHeaders.ACK
 			| MessageHeaders.CAN
 			| MessageHeaders.NAK,
@@ -183,33 +337,41 @@ export class MockController {
 
 		let msg: Message;
 		try {
-			msg = Message.from(this.host, {
-				data,
+			msg = Message.parse(data, {
+				...this.parsingContext,
 				origin: MessageOrigin.Host,
-				parseCCs: false,
 			});
-			this.receivedHostMessages.push(msg);
+			this._receivedHostMessages.push(msg);
 			if (this.autoAckHostMessages) {
 				// all good, respond with ACK
 				this.ackHostMessage();
 			}
 		} catch (e: any) {
+			// oxlint-disable-next-line no-debugger
+			debugger;
 			throw new Error(
 				`Mock controller received an invalid message from the host: ${e.stack}`,
 			);
 		}
 
 		// Handle message buffer. Check for pending expectations first.
-		const handler = this.expectedHostMessages.find(
+		const handlers = this.expectedHostMessages.filter(
 			(e) => !e.predicate || e.predicate(msg),
 		);
-		if (handler) {
+
+		// Resolve all matching expectations
+		for (const handler of handlers) {
 			handler.resolve(msg);
-		} else {
-			for (const behavior of this.behaviors) {
-				if (await behavior.onHostMessage?.(this.host, this, msg)) {
-					return;
-				}
+		}
+
+		// If any handler has preventDefault set, skip default behaviors
+		if (handlers.some((h) => h.preventDefault)) {
+			return;
+		}
+
+		for (const behavior of this.behaviors) {
+			if (await behavior.onHostMessage?.(this, msg)) {
+				return;
 			}
 		}
 	}
@@ -219,61 +381,94 @@ export class MockController {
 	 *
 	 * @param timeout The number of milliseconds to wait. If the timeout elapses, the returned promise will be rejected
 	 */
-	public async expectHostACK(timeout: number): Promise<void> {
+	public async expectHostACK(
+		timeout: number,
+		errorMessage?: string,
+	): Promise<void> {
 		const ack = new TimedExpectation(
 			timeout,
 			undefined,
-			"Host did not respond with an ACK within the provided timeout!",
+			errorMessage
+				?? "Host did not respond with an ACK within the provided timeout!",
 		);
 		try {
 			this.expectedHostACKs.push(ack);
 			return await ack;
 		} finally {
 			const index = this.expectedHostACKs.indexOf(ack);
-			if (index !== -1) this.expectedHostACKs.splice(index, 1);
+			if (index !== -1) void this.expectedHostACKs.splice(index, 1);
 		}
 	}
 
 	/**
 	 * Waits until the host sends a message matching the given predicate or a timeout has elapsed.
 	 *
-	 * @param timeout The number of milliseconds to wait. If the timeout elapses, the returned promise will be rejected
+	 * @param predicate A predicate function to test incoming messages
+	 * @param options Optional configuration
+	 * @param options.timeout The number of milliseconds to wait. If the timeout elapses, the returned promise will be rejected. Default: 5000ms
+	 * @param options.preventDefault If true, the default behavior will not be executed after the expectation is fulfilled. Default: false
 	 */
 	public async expectHostMessage(
-		timeout: number,
 		predicate: (msg: Message) => boolean,
+		options?: {
+			timeout?: number;
+			preventDefault?: boolean;
+			errorMessage?: string;
+		},
 	): Promise<Message> {
+		const {
+			timeout = 5000,
+			preventDefault = false,
+			errorMessage =
+				"Host did not send the expected message within the provided timeout!",
+		} = options ?? {};
 		const expectation = new TimedExpectation<Message, Message>(
 			timeout,
 			predicate,
-			"Host did not send the expected message within the provided timeout!",
+			errorMessage,
+			preventDefault,
 		);
 		try {
 			this.expectedHostMessages.push(expectation);
 			return await expectation;
 		} finally {
 			const index = this.expectedHostMessages.indexOf(expectation);
-			if (index !== -1) this.expectedHostMessages.splice(index, 1);
+			if (index !== -1) void this.expectedHostMessages.splice(index, 1);
 		}
 	}
 
 	/**
 	 * Waits until the node sends a message matching the given predicate or a timeout has elapsed.
 	 *
-	 * @param timeout The number of milliseconds to wait. If the timeout elapses, the returned promise will be rejected
+	 * @param node The node to expect a frame from
+	 * @param predicate A predicate function to test incoming frames
+	 * @param options Optional configuration
+	 * @param options.timeout The number of milliseconds to wait. If the timeout elapses, the returned promise will be rejected. Default: 5000ms
+	 * @param options.preventDefault If true, the default behavior will not be executed after the expectation is fulfilled. Default: false
 	 */
 	public async expectNodeFrame<T extends MockZWaveFrame = MockZWaveFrame>(
 		node: MockNode,
-		timeout: number,
 		predicate: (msg: MockZWaveFrame) => msg is T,
+		options?: {
+			timeout?: number;
+			preventDefault?: boolean;
+			errorMessage?: string;
+		},
 	): Promise<T> {
+		const {
+			timeout = 5000,
+			preventDefault = false,
+			errorMessage =
+				`Node ${node.id} did not send the expected frame within the provided timeout!`,
+		} = options ?? {};
 		const expectation = new TimedExpectation<
 			MockZWaveFrame,
 			MockZWaveFrame
 		>(
 			timeout,
 			predicate,
-			`Node ${node.id} did not send the expected frame within the provided timeout!`,
+			errorMessage,
+			preventDefault,
 		);
 		try {
 			if (!this.expectedNodeFrames.has(node.id)) {
@@ -285,7 +480,7 @@ export class MockController {
 			const array = this.expectedNodeFrames.get(node.id);
 			if (array) {
 				const index = array.indexOf(expectation);
-				if (index !== -1) array.splice(index, 1);
+				if (index !== -1) void array.splice(index, 1);
 			}
 		}
 	}
@@ -293,19 +488,27 @@ export class MockController {
 	/**
 	 * Waits until the node sends a message matching the given predicate or a timeout has elapsed.
 	 *
-	 * @param timeout The number of milliseconds to wait. If the timeout elapses, the returned promise will be rejected
+	 * @param node The node to expect a CC from
+	 * @param predicate A predicate function to test incoming CCs
+	 * @param options Optional configuration
+	 * @param options.timeout The number of milliseconds to wait. If the timeout elapses, the returned promise will be rejected. Default: 5000ms
+	 * @param options.preventDefault If true, the default behavior will not be executed after the expectation is fulfilled. Default: false
 	 */
-	public async expectNodeCC<T extends ICommandClass = ICommandClass>(
+	public async expectNodeCC<T extends CCId = CCId>(
 		node: MockNode,
-		timeout: number,
-		predicate: (cc: ICommandClass) => cc is T,
+		predicate: (cc: CCId) => cc is T,
+		options?: {
+			timeout?: number;
+			preventDefault?: boolean;
+			errorMessage?: string;
+		},
 	): Promise<T> {
 		const ret = await this.expectNodeFrame(
 			node,
-			timeout,
 			(msg): msg is MockZWaveRequestFrame & { payload: T } =>
 				msg.type === MockZWaveFrameType.Request
 				&& predicate(msg.payload),
+			options,
 		);
 		return ret.payload;
 	}
@@ -318,23 +521,45 @@ export class MockController {
 	public expectNodeACK(
 		node: MockNode,
 		timeout: number,
+		errorMessage?: string,
 	): Promise<MockZWaveAckFrame> {
 		return this.expectNodeFrame(
 			node,
-			timeout,
 			(msg): msg is MockZWaveAckFrame =>
 				msg.type === MockZWaveFrameType.ACK,
+			{ timeout, errorMessage },
 		);
 	}
 
 	/** Sends a message header (ACK/NAK/CAN) to the host/driver */
 	private sendHeaderToHost(data: MessageHeaders): void {
-		this.serial.emitData(Buffer.from([data]));
+		this.mockPort.emitData(Uint8Array.from([data]));
 	}
 
 	/** Sends a raw buffer to the host/driver and expect an ACK */
-	public async sendToHost(data: Buffer): Promise<void> {
-		this.serial.emitData(data);
+	public async sendMessageToHost(
+		msg: Message,
+		fromNode?: MockNode,
+	): Promise<void> {
+		let data: BytesView;
+		if (fromNode) {
+			data = await msg.serialize({
+				nodeIdType: this.encodingContext.nodeIdType,
+				...fromNode.encodingContext,
+			});
+			// Simulate the frame being transmitted via radio
+			await wait(fromNode.capabilities.txDelay);
+		} else {
+			data = await msg.serialize(this.encodingContext);
+		}
+		this.mockPort.emitData(data);
+		// TODO: make the timeout match the configured ACK timeout
+		await this.expectHostACK(1000);
+	}
+
+	/** Sends a raw buffer to the host/driver and expect an ACK */
+	public async sendToHost(data: BytesView): Promise<void> {
+		this.mockPort.emitData(data);
 		// TODO: make the timeout match the configured ACK timeout
 		await this.expectHostACK(1000);
 	}
@@ -343,7 +568,14 @@ export class MockController {
 	 * Sends an ACK frame to the host
 	 */
 	public ackHostMessage(): void {
-		this.sendHeaderToHost(MessageHeaders.ACK);
+		if (this.corruptACK) {
+			const highNibble = randomBytes(1)[0] & 0xf0;
+			this.mockPort.emitData(
+				Uint8Array.from([highNibble | MessageHeaders.ACK]),
+			);
+		} else {
+			this.sendHeaderToHost(MessageHeaders.ACK);
+		}
 	}
 
 	/** Gets called when a {@link MockZWaveFrame} is received from a {@link MockNode} */
@@ -360,19 +592,23 @@ export class MockController {
 		}
 
 		// Handle message buffer. Check for pending expectations first.
-		const handler = this.expectedNodeFrames
+		const handlers = this.expectedNodeFrames
 			.get(node.id)
-			?.find((e) => !e.predicate || e.predicate(frame));
-		if (handler) {
+			?.filter((e) => !e.predicate || e.predicate(frame)) ?? [];
+
+		// Resolve all matching expectations
+		for (const handler of handlers) {
 			handler.resolve(frame);
-		} else {
-			// Then apply generic predefined behavior
-			for (const behavior of this.behaviors) {
-				if (
-					await behavior.onNodeFrame?.(this.host, this, node, frame)
-				) {
-					return;
-				}
+		}
+
+		// If any handler has preventDefault set, skip default behaviors
+		if (handlers.some((h) => h.preventDefault)) {
+			return;
+		}
+
+		for (const behavior of this.behaviors) {
+			if (await behavior.onNodeFrame?.(this, node, frame)) {
+				return;
 			}
 		}
 	}
@@ -422,7 +658,7 @@ export class MockController {
 		},
 	): void {
 		const { errorMessage } = options ?? {};
-		const index = this.receivedHostMessages.findIndex(predicate);
+		const index = this._receivedHostMessages.findIndex(predicate);
 		if (index === -1) {
 			throw new Error(
 				`Did not receive a host message matching the predicate!${
@@ -434,7 +670,7 @@ export class MockController {
 
 	/** Forgets all recorded messages received from the host */
 	public clearReceivedHostMessages(): void {
-		this.receivedHostMessages = [];
+		this._receivedHostMessages = [];
 	}
 
 	public async execute(): Promise<void> {
@@ -446,7 +682,7 @@ export class MockController {
 
 				await wait(node.capabilities.txDelay);
 
-				const unlazy = unlazyMockZWaveFrame(frame);
+				const unlazy = await unlazyMockZWaveFrame(frame);
 				onTransmit?.(unlazy);
 				node.onControllerFrame(unlazy).catch((e) => {
 					console.error(e);
@@ -458,7 +694,7 @@ export class MockController {
 
 				await wait(node.capabilities.txDelay);
 
-				const unlazy = unlazyMockZWaveFrame(frame);
+				const unlazy = await unlazyMockZWaveFrame(frame);
 				onTransmit?.(unlazy);
 				this.onNodeFrame(node, unlazy).catch((e) => {
 					console.error(e);
@@ -473,15 +709,21 @@ export class MockController {
 }
 
 export interface MockControllerBehavior {
+	/**
+	 * Can be used to inspect raw data received from the host before it is processed by the serial parser and the mock controller.
+	 * Return `true` to indicate that the data has been handled and should not be processed further.
+	 */
+	onHostData?: (
+		controller: MockController,
+		data: BytesView,
+	) => Promise<boolean | undefined> | boolean | undefined;
 	/** Gets called when a message from the host is received. Return `true` to indicate that the message has been handled. */
 	onHostMessage?: (
-		host: ZWaveHost,
 		controller: MockController,
 		msg: Message,
 	) => Promise<boolean | undefined> | boolean | undefined;
 	/** Gets called when a message from a node is received. Return `true` to indicate that the message has been handled. */
 	onNodeFrame?: (
-		host: ZWaveHost,
 		controller: MockController,
 		node: MockNode,
 		frame: MockZWaveFrame,

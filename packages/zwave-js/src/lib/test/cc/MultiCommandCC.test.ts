@@ -1,19 +1,16 @@
-import type { CommandClass } from "@zwave-js/cc";
 import {
 	BasicCCSet,
+	type CommandClass,
 	MultiCommandCC,
 	isMultiEncapsulatingCommandClass,
 } from "@zwave-js/cc";
-import { createTestingHost } from "@zwave-js/host";
-import test from "ava";
-
-const host = createTestingHost();
+import { test } from "vitest";
 
 test("is a multi-encapsulating CommandClass", (t) => {
-	let cc: CommandClass = new BasicCCSet(host, {
+	let cc: CommandClass = new BasicCCSet({
 		nodeId: 1,
 		targetValue: 50,
 	});
-	cc = MultiCommandCC.encapsulate(host, [cc]);
-	t.true(isMultiEncapsulatingCommandClass(cc));
+	cc = MultiCommandCC.encapsulate([cc]);
+	t.expect(isMultiEncapsulatingCommandClass(cc)).toBe(true);
 });

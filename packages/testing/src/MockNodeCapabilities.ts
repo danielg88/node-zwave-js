@@ -1,10 +1,12 @@
 import {
+	BasicDeviceClass,
 	type CommandClassInfo,
 	type CommandClasses,
 	type NodeProtocolInfoAndDeviceClass,
 	NodeType,
+	type SecurityClass,
 } from "@zwave-js/core";
-import type { CCIdToCapabilities } from "./CCSpecificCapabilities";
+import type { CCIdToCapabilities } from "./CCSpecificCapabilities.js";
 
 export type PartialCCCapabilities<T extends CommandClasses = CommandClasses> =
 	| T
@@ -29,6 +31,8 @@ export interface MockNodeCapabilities extends NodeProtocolInfoAndDeviceClass {
 
 	/** How long it takes to send a command to or from the node */
 	txDelay: number;
+
+	securityClasses: Set<SecurityClass>;
 }
 
 export interface MockEndpointCapabilities {
@@ -52,16 +56,22 @@ export function getDefaultMockNodeCapabilities(): MockNodeCapabilities {
 		nodeType: NodeType["End Node"],
 		supportsSecurity: false,
 		supportsBeaming: true,
-		basicDeviceClass: 0x04, // Routing End Node
+		basicDeviceClass: BasicDeviceClass["Routing End Node"],
 		genericDeviceClass: 0x06, // Appliance
 		specificDeviceClass: 0x01, // General Appliance
 
 		txDelay: 10,
+
+		// No security by default
+		securityClasses: new Set(),
 	};
 }
 
 export function getDefaultMockEndpointCapabilities(
-	nodeCaps: MockNodeCapabilities,
+	nodeCaps: {
+		genericDeviceClass: number;
+		specificDeviceClass: number;
+	},
 ): MockEndpointCapabilities {
 	return {
 		genericDeviceClass: nodeCaps.genericDeviceClass,

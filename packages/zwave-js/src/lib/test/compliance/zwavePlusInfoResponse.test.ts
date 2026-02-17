@@ -10,7 +10,7 @@ import {
 	createMockZWaveRequestFrame,
 } from "@zwave-js/testing";
 import path from "node:path";
-import { integrationTest } from "../integrationTestSuite";
+import { integrationTest } from "../integrationTestSuite.js";
 
 integrationTest("Response to Z-Wave Plus Info Get", {
 	// debug: true,
@@ -27,7 +27,7 @@ integrationTest("Response to Z-Wave Plus Info Get", {
 	},
 
 	testBody: async (t, driver, node, mockController, mockNode) => {
-		const zwpRequest = new ZWavePlusCCGet(mockController.host, {
+		const zwpRequest = new ZWavePlusCCGet({
 			nodeId: mockNode.id,
 		});
 		await mockNode.sendToController(
@@ -35,18 +35,20 @@ integrationTest("Response to Z-Wave Plus Info Get", {
 		);
 
 		const { payload: response } = await mockNode.expectControllerFrame(
-			1000,
 			(
 				msg,
 			): msg is MockZWaveRequestFrame & {
 				payload: ZWavePlusCCReport;
 			} => msg.type === MockZWaveFrameType.Request
 				&& msg.payload instanceof ZWavePlusCCReport,
+			{ timeout: 1000 },
 		);
 
 		// Z-Wave+ v2 specifications, section 3.1
-		t.is(response.zwavePlusVersion, 2);
+		t.expect(response.zwavePlusVersion).toBe(2);
 		// Z-Wave+ v2 specifications, section 4.1
-		t.is(response.roleType, ZWavePlusRoleType.CentralStaticController);
+		t.expect(response.roleType).toBe(
+			ZWavePlusRoleType.CentralStaticController,
+		);
 	},
 });

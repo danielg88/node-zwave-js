@@ -92,7 +92,7 @@
 		},
 		{
 			"#": "17",
-			"label": "Calibration correction",
+			"label": "Calibration Correction",
 			"valueSize": 1,
 			"defaultValue": 0,
 			"allowManualEntry": false,
@@ -155,7 +155,6 @@
 			"#": "14",
 			"label": "External Switch Type (S1)",
 			"valueSize": 1,
-			"unsigned": true,
 			"defaultValue": 0,
 			"allowManualEntry": false,
 			"options": [
@@ -173,7 +172,6 @@
 			"#": "15",
 			"label": "External Switch Type (S2)",
 			"valueSize": 1,
-			"unsigned": true,
 			"defaultValue": 0,
 			"allowManualEntry": false,
 			"options": [

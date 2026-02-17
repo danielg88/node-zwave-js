@@ -119,6 +119,7 @@ Security bootstrapping (exchanging keys) happens after a node was included into 
 driver.controller.on("node added", (node, result) => {
 	if (result.lowSecurity) {
 		// WARN user about low security
+		// result.lowSecurityReason contains the specific reason for the lower security
 	} else {
 		// Confirm node was added as intended
 	}
@@ -128,6 +129,29 @@ driver.controller.on("node added", (node, result) => {
 Therefore, the inclusion result should be displayed and a user MUST be warned about a problem during the inclusion, e.g. by displaying one of these dialogs:
 ![inclusion result](../_images/s2-inclusion-result.png)
 
+When `result.lowSecurity` is `true`, `result.lowSecurityReason` contains a value of the `SecurityBootstrapFailure` enum that indicates why the security is lower than intended. There are multiple groups of bootstrapping failures:
+
+#### Configuration problems
+
+Typically a misconfiguration of Z-Wave JS or a misbehaving application:
+
+- `NoKeysConfigured` - The required security keys were not configured in the driver
+- `S2NoUserCallbacks` - No S2 user callbacks (or provisioning information) were provided
+
+#### User errors
+
+- `UserCanceled` - Security bootstrapping was canceled by the user
+- `S2IncorrectPIN` - An incorrect PIN was entered, so the device could not decode the key exchange commands
+- `S2WrongSecurityLevel` - There was a mismatch in security classes between the controller and the device, e.g. because the user deselected all security classes that the device requested
+
+#### Communication problems and device issues
+
+- `Timeout` - An expected message was not received within the corresponding timeout
+- `ParameterMismatch` - There was no possible match in encryption parameters between the controller and the device. This most likely indicates backwards incompatible specification changes that the device does not support.
+- `NodeCanceled` - Security authentication was canceled by the device
+- `S0Downgrade` - The node has been bootstrapped using S0 in an S2-capable network. This indicates a possible downgrade attack and MUST be exposed to the user.
+- `Unknown` - Some other unspecified error happened
+
 ## SmartStart
 
 For modern devices, **SmartStart** makes the inclusion even easier for the user due to not requiring interaction during the inclusion process. SmartStart capable nodes are pre-provisioned through entering their DSK and granting security classes outside of the inclusion process. When a node on the provisioning list announces itself, it will automatically be included in the network within a couple of minutes. A UI to manage the provisioning list could look like this:
@@ -135,6 +159,12 @@ For modern devices, **SmartStart** makes the inclusion even easier for the user 
 ![Smart Start provisioning list](../_images/smart-start.png)
 
 > [!NOTE] Confirming the inclusion process like with normal S2 inclusion is recommended, so users can react to a failed bootstrapping attempt.
+
+## Z-Wave Long Range
+
+Devices using Z-Wave Long Range can only be included via SmartStart. Since not all devices support Long Range, the protocol choice in the above screenshot should only be available after scanning a QR code that indicates support for Long Range (see below), or when the provisioning entry was added manually. Note that the **S2 Unauthenticated** and **S0 Legacy** security classes are not available for Z-Wave Long Range.
+
+> [!NOTE] We recommend to **not** preselect Z-Wave Long Range, even on supporting devices. Z-Wave Long Range is a separate protocol and the devices are not part of the Z-Wave mesh, so this choice should be an opt-in rather than an opt-out.
 
 ## Using QR codes to include devices
 

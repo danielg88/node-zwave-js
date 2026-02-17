@@ -1,8 +1,12 @@
 import type { Duration } from "@zwave-js/core";
-import type { CommandClass } from "./CommandClass";
+import type { BytesView } from "@zwave-js/shared";
+import type { CommandClass } from "./CommandClass.js";
 
 export interface NotificationEventPayload {
-	toNotificationEventParameters(): Buffer | Duration | Record<string, number>;
+	toNotificationEventParameters():
+		| BytesView
+		| Duration
+		| Record<string, number>;
 }
 
 /**

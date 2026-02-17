@@ -17,7 +17,7 @@
 	"paramInformation": [
 		{
 			"#": "1",
-			"label": "Setpoint Upper Limit (endpoint 1)",
+			"label": "Setpoint Upper Limit (Endpoint 1)",
 			"description": "In degree centigrade",
 			"valueSize": 1,
 			"unit": "°C",
@@ -28,7 +28,7 @@
 		},
 		{
 			"#": "2",
-			"label": "Setpoint Lower Limit (endpoint 1)",
+			"label": "Setpoint Lower Limit (Endpoint 1)",
 			"description": "In degree centigrade",
 			"valueSize": 1,
 			"unit": "°C",
@@ -50,13 +50,12 @@
 		},
 		{
 			"#": "4",
-			"label": "Relay State On Power (switch Endpoint Only)",
+			"label": "Relay State On Power (Switch Endpoint Only)",
 			"description": "Boolean",
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 1,
-			"defaultValue": 0,
-			"unsigned": true
+			"defaultValue": 0
 		},
 		{
 			"#": "5",
@@ -65,8 +64,7 @@
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 1,
-			"defaultValue": 0,
-			"unsigned": true
+			"defaultValue": 0
 		},
 		{
 			"#": "6",
@@ -86,14 +84,13 @@
 			"valueSize": 1,
 			"minValue": 1,
 			"maxValue": 4,
-			"defaultValue": 2,
-			"unsigned": true
+			"defaultValue": 2
 		}
 	],
 	"metadata": {
-		"inclusion": "1. Put network controller in Inclusion mode.\n2. Hold the button on the top of the Beanbag Receiver for more than 2 seconds until the Network Indicator LED turns red then release the button to put the Beanbag Receiver into Learn Mode. \n3. Beanbag Receiver will indicate success with sold white Network LED",
-		"exclusion": "1. Put network controller in Exclusion mode.\n2. Hold the button on the top of the Beanbag Receiver for more than 2 seconds until the Network Indicator LED turns red then release the button to put the Beanbag Receiver into Learn Mode. \n3. Beanbag Receiver will indicate success with flashing white Network LED (3Sec ON and 30Sec OFF)",
-		"reset": "Long press the bottom button (located underside the unit) for around 4 Sec until the Network indicator LED turns red then release the button.\n\nThis function should only be used in case of primary controller is missing or inoperable",
+		"inclusion": "Hold the button on top for more than 2 seconds until the LED turns red, then release. The LED becomes solid white when successful.",
+		"exclusion": "Hold the button on top for more than 2 seconds until the LED turns red, then release. The LED flashes white when successful.",
+		"reset": "Press and hold the bottom button for about 4 seconds until the LED turns red, then release.",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=MarketCertificationFiles/2395/BeanbagReceiverZWaveManual.pdf"
 	}
 }

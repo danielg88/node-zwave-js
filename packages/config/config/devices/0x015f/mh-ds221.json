@@ -7,6 +7,10 @@
 		{
 			"productType": "0xd221",
 			"productId": "0x7102"
+		},
+		{
+			"productType": "0xd221",
+			"productId": "0x5102"
 		}
 	],
 	"firmwareVersion": {
@@ -23,8 +27,6 @@
 			"#": "2",
 			"label": "External Switch Type",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 1,
 			"defaultValue": 0,
 			"allowManualEntry": false,
 			"options": [
@@ -42,8 +44,6 @@
 			"#": "3",
 			"label": "External Switch Behavior",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 1,
 			"defaultValue": 1,
 			"allowManualEntry": false,
 			"options": [
@@ -59,15 +59,16 @@
 		},
 		{
 			"#": "4",
-			"label": "Manual Operation During Auto Turn-Off",
 			"$import": "~/templates/master_template.json#base_enable_disable",
+			"label": "Manual Operation During Auto Turn-Off",
 			"defaultValue": 1
 		},
 		{
 			"#": "5",
+			"$purpose": "timer.auto_off",
 			"label": "Auto Turn-Off Timer",
-			"unit": "100ms",
 			"valueSize": 2,
+			"unit": "100ms",
 			"minValue": 0,
 			"maxValue": 32767,
 			"defaultValue": 0,
@@ -80,10 +81,8 @@
 		},
 		{
 			"#": "8",
-			"label": "Reports To Group 2",
+			"label": "Reports to Group 2",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 255,
 			"defaultValue": 0,
 			"unsigned": true,
 			"allowManualEntry": false,
@@ -120,7 +119,7 @@
 		},
 		{
 			"#": "255",
-			"label": "Factory reset",
+			"label": "Factory Reset",
 			"valueSize": 1,
 			"defaultValue": 0,
 			"writeOnly": true,

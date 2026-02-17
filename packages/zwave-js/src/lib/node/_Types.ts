@@ -1,5 +1,5 @@
-import type { NotificationCCReport } from "@zwave-js/cc/NotificationCC";
 import type {
+	BatteryReplacementStatus,
 	EntryControlDataTypes,
 	EntryControlEventTypes,
 	FirmwareUpdateProgress,
@@ -8,7 +8,8 @@ import type {
 	Powerlevel,
 	PowerlevelTestStatus,
 	Weekday,
-} from "@zwave-js/cc/safe";
+} from "@zwave-js/cc";
+import type { NotificationCCReport } from "@zwave-js/cc/NotificationCC";
 import type {
 	CommandClasses,
 	MetadataUpdatedArgs,
@@ -18,11 +19,11 @@ import type {
 	ValueNotificationArgs,
 	ValueRemovedArgs,
 	ValueUpdatedArgs,
-} from "@zwave-js/core/safe";
-import { type AllOrNone } from "@zwave-js/shared";
-import { type Endpoint } from "./Endpoint";
-import type { ZWaveNode } from "./Node";
-import type { RouteStatistics } from "./NodeStatistics";
+} from "@zwave-js/core";
+import type { AllOrNone, BytesView } from "@zwave-js/shared";
+import type { Endpoint } from "./Endpoint.js";
+import type { ZWaveNode } from "./Node.js";
+import type { RouteStatistics } from "./NodeStatistics.js";
 
 export {
 	EntryControlDataTypes,
@@ -31,26 +32,18 @@ export {
 	MultilevelSwitchCommand,
 	Powerlevel,
 	PowerlevelTestStatus,
-} from "@zwave-js/cc/safe";
-export {
-	ControllerStatus,
-	InterviewStage,
-	NodeStatus,
-} from "@zwave-js/core/safe";
+} from "@zwave-js/cc";
+export { ControllerStatus, InterviewStage, NodeStatus } from "@zwave-js/core";
 
 export type NodeInterviewFailedEventArgs =
 	& {
 		errorMessage: string;
 		isFinal: boolean;
 	}
-	& (
-		| {
-			attempt: number;
-			maxAttempts: number;
-		}
-		// eslint-disable-next-line @typescript-eslint/ban-types
-		| {}
-	);
+	& AllOrNone<{
+		attempt: number;
+		maxAttempts: number;
+	}>;
 
 export type ZWaveNodeValueAddedArgs = ValueAddedArgs & TranslatedValueID;
 export type ZWaveNodeValueUpdatedArgs =
@@ -135,7 +128,9 @@ export interface ZWaveNotificationCallbackArgs_NotificationCC {
 	/** The human-readable label for the notification event */
 	eventLabel: string;
 	/** Additional information related to the event */
-	parameters?: NotificationCCReport["eventParameters"];
+	parameters?:
+		| NotificationCCReport["eventParameters"]
+		| Record<string, number | string | BytesView>;
 }
 
 /**
@@ -146,6 +141,18 @@ export type ZWaveNotificationCallbackParams_NotificationCC = [
 	ccId: CommandClasses.Notification,
 	args: ZWaveNotificationCallbackArgs_NotificationCC,
 ];
+
+export interface ZWaveNotificationCapability_NotificationCC {
+	commandClass: CommandClasses.Notification;
+	endpoint: number;
+	/** A dictionary of supported event types and information */
+	supportedNotificationTypes: Record<number, {
+		/** The human-readable label for the notification type */
+		label: string;
+		/** A dictionary of supported events for this notification type and their human-readable labels */
+		supportedEvents: Record<number, string>;
+	}>;
+}
 
 /**
  * This is emitted when an unsolicited powerlevel test report is received
@@ -172,7 +179,7 @@ export interface ZWaveNotificationCallbackArgs_EntryControlCC {
 	dataType: EntryControlDataTypes;
 	/** A human-readable label for the data type */
 	dataTypeLabel: string;
-	eventData?: Buffer | string;
+	eventData?: BytesView | string;
 }
 
 /**
@@ -184,13 +191,39 @@ export type ZWaveNotificationCallbackParams_EntryControlCC = [
 	args: ZWaveNotificationCallbackArgs_EntryControlCC,
 ];
 
+export interface ZWaveNotificationCapability_EntryControlCC {
+	commandClass: (typeof CommandClasses)["Entry Control"];
+	endpoint: number;
+	/** A dictionary of supported event types and their human-readable labels */
+	supportedEventTypes: Record<EntryControlEventTypes, string>;
+}
+
+export type ZWaveNotificationCallbackArgs_BatteryCC = {
+	eventType: "battery low";
+	urgency: BatteryReplacementStatus.Soon | BatteryReplacementStatus.Now;
+};
+
+/**
+ * Parameter types for the Battery CC specific version of ZWaveNotificationCallback
+ */
+export type ZWaveNotificationCallbackParams_BatteryCC = [
+	endpoint: Endpoint,
+	ccId: (typeof CommandClasses.Battery),
+	args: ZWaveNotificationCallbackArgs_BatteryCC,
+];
+
 export type ZWaveNotificationCallback = (
 	...args:
 		| ZWaveNotificationCallbackParams_NotificationCC
 		| ZWaveNotificationCallbackParams_EntryControlCC
 		| ZWaveNotificationCallbackParams_PowerlevelCC
 		| ZWaveNotificationCallbackParams_MultilevelSwitchCC
+		| ZWaveNotificationCallbackParams_BatteryCC
 ) => void;
+
+export type ZWaveNotificationCapability =
+	| ZWaveNotificationCapability_NotificationCC
+	| ZWaveNotificationCapability_EntryControlCC;
 
 export interface ZWaveNodeValueEventCallbacks {
 	"value added": ZWaveNodeValueAddedCallback;
@@ -213,6 +246,7 @@ export interface ZWaveNodeEventCallbacks extends ZWaveNodeValueEventCallbacks {
 	ready: (node: ZWaveNode) => void;
 	"interview stage completed": (node: ZWaveNode, stageName: string) => void;
 	"interview started": (node: ZWaveNode) => void;
+	"node info received": (node: ZWaveNode) => void;
 }
 
 export type ZWaveNodeEvents = Extract<keyof ZWaveNodeEventCallbacks, string>;
@@ -251,10 +285,18 @@ export interface LifelineHealthCheckResult {
 	 * Will use the time in TX reports if available, otherwise fall back to measuring the round trip time.
 	 */
 	latency: number;
-	/** How many routing neighbors this node has. Higher = better, ideally > 2. */
-	numNeighbors: number;
-	/** How many pings were not ACKed by the node. Lower = better, ideally 0. */
+
+	/**
+	 * How many routing neighbors this node has (Z-Wave Classic only). Higher = better, ideally > 2.
+	 * For Z-Wave LR, this is undefined.
+	 */
+	numNeighbors?: number;
+
+	/**
+	 * How many pings were not ACKed by the node. Lower = better, ideally 0.
+	 */
 	failedPingsNode: number;
+
 	/**
 	 * The minimum powerlevel where all pings from the node were ACKed by the controller. Higher = better, ideally 6dBm or more.
 	 *
@@ -267,6 +309,7 @@ export interface LifelineHealthCheckResult {
 	 * Only available if the node supports Powerlevel CC
 	 */
 	failedPingsController?: number;
+
 	/**
 	 * An estimation of the Signal-to-Noise Ratio Margin in dBm.
 	 *
@@ -304,6 +347,7 @@ export interface LifelineHealthCheckSummary {
 	 * | ❌   0 |           10 |             - |                - |               - |          - |
 	 *
 	 * If the min. powerlevel or SNR margin can not be measured, the condition is assumed to be fulfilled.
+	 * The no. of neighbors is only relevant for Z-Wave Classic. The condition is assumed to be fulfilled for Z-Wave LR.
 	 */
 	rating: number;
 }
@@ -365,6 +409,49 @@ export interface RouteHealthCheckSummary {
 	 * | ❌   0 |           10 |                - |               - |
 	 */
 	rating: number;
+}
+
+export enum LinkReliabilityCheckMode {
+	BasicSetOnOff,
+}
+
+export interface LinkReliabilityCheckOptions {
+	mode: LinkReliabilityCheckMode;
+	interval: number;
+	rounds?: number;
+	onProgress?: (progress: LinkReliabilityCheckResult) => void;
+}
+
+export interface LinkReliabilityCheckResult {
+	rounds: number;
+
+	commandsSent: number;
+	commandErrors: number;
+	missingResponses?: number;
+
+	latency?: {
+		min: number;
+		max: number;
+		average: number;
+	};
+
+	rtt: {
+		min: number;
+		max: number;
+		average: number;
+	};
+
+	ackRSSI: {
+		min: number;
+		max: number;
+		average: number;
+	};
+
+	responseRSSI?: {
+		min: number;
+		max: number;
+		average: number;
+	};
 }
 
 export interface RefreshInfoOptions {

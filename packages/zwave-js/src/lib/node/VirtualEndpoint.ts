@@ -4,25 +4,29 @@ import {
 	type CCAPIs,
 	type CCNameOrId,
 	PhysicalCCAPI,
+	type VirtualCCAPIEndpoint,
 	getAPI,
 	normalizeCCNameOrId,
 } from "@zwave-js/cc";
 import {
 	type CommandClasses,
-	type IVirtualEndpoint,
 	type MulticastDestination,
 	type SecurityClass,
+	type SupportsCC,
+	type VirtualEndpointId,
 	ZWaveError,
 	ZWaveErrorCodes,
 	getCCName,
 	securityClassIsS2,
-} from "@zwave-js/core/safe";
-import { staticExtends } from "@zwave-js/shared/safe";
+} from "@zwave-js/core";
+import { staticExtends } from "@zwave-js/shared";
 import { distinct } from "alcalzone-shared/arrays";
-import type { Driver } from "../driver/Driver";
-import type { Endpoint } from "./Endpoint";
-import { createMultiCCAPIWrapper } from "./MultiCCAPIWrapper";
-import { VirtualNode } from "./VirtualNode";
+import type { Driver } from "../driver/Driver.js";
+import { createMultiCCAPIWrapper } from "./MultiCCAPIWrapper.js";
+import {
+	VirtualNode,
+	getSecurityClassFromCommunicationProfile,
+} from "./VirtualNode.js";
 
 /**
  * Represents an endpoint of a virtual (broadcast, multicast) Z-Wave node.
@@ -30,9 +34,9 @@ import { VirtualNode } from "./VirtualNode";
  *
  * The endpoint's capabilities are determined by the capabilities of the individual nodes' endpoints.
  */
-export class VirtualEndpoint implements IVirtualEndpoint {
+export class VirtualEndpoint implements VirtualEndpointId, SupportsCC {
 	public constructor(
-		/** The virtual node this endpoint belongs to (or undefined if it set later) */
+		/** The virtual node this endpoint belongs to */
 		node: VirtualNode | undefined,
 		/** The driver instance this endpoint belongs to */
 		protected readonly driver: Driver,
@@ -50,7 +54,6 @@ export class VirtualEndpoint implements IVirtualEndpoint {
 	public get node(): VirtualNode {
 		return this._node;
 	}
-	/** @internal */
 	protected setNode(node: VirtualNode): void {
 		this._node = node;
 	}
@@ -92,7 +95,7 @@ export class VirtualEndpoint implements IVirtualEndpoint {
 	 */
 	public createAPI(ccId: CommandClasses): CCAPI {
 		const createCCAPI = (
-			endpoint: IVirtualEndpoint,
+			endpoint: VirtualCCAPIEndpoint,
 			secClass: SecurityClass,
 		) => {
 			if (
@@ -101,33 +104,42 @@ export class VirtualEndpoint implements IVirtualEndpoint {
 				&& endpoint.node.physicalNodes.length > 1
 			) {
 				// The API for S2 needs to know the multicast group ID
+				const secMan = this.driver.getSecurityManager2(
+					endpoint.node.physicalNodes[0].id,
+				);
 				return CCAPI.create(ccId, this.driver, endpoint).withOptions({
-					s2MulticastGroupId: this.driver.securityManager2
-						?.createMulticastGroup(
-							endpoint.node.physicalNodes.map((n) => n.id),
-							secClass,
-						),
+					s2MulticastGroupId: secMan?.createMulticastGroup(
+						endpoint.node.physicalNodes.map((n) => n.id),
+						secClass,
+					),
 				});
 			} else {
 				return CCAPI.create(ccId, this.driver, endpoint);
 			}
 		};
-		// For mixed security classes, we need to create a wrapper
+		// For mixed security classes and/or mixed protocols (LR and non-LR), we need to create a wrapper
 		// that handles calling multiple API instances
-		if (this.node.hasMixedSecurityClasses) {
+
+		if (this.node.hasMixedCommunicationProfiles) {
 			const apiInstances = [
-				...this.node.nodesBySecurityClass.entries(),
-			].map(([secClass, nodes]) => {
-				// We need a separate virtual endpoint for each security class, so the API instances
-				// access the correct nodes.
+				...this.node.nodesByCommunicationProfile.entries(),
+			].map(([profile, nodes]) => {
+				// We need a separate virtual endpoint for each security class and protocol,
+				// so the API instances access the correct nodes.
 				const node = new VirtualNode(this.node.id, this.driver, nodes);
 				const endpoint = node.getEndpoint(this.index) ?? node;
+				const secClass = getSecurityClassFromCommunicationProfile(
+					profile,
+				);
 				return createCCAPI(endpoint, secClass);
 			});
 			return createMultiCCAPIWrapper(apiInstances);
 		} else {
-			// The node has a single security class, just reuse it
-			const securityClass = [...this.node.nodesBySecurityClass.keys()][0];
+			const profile =
+				[...this.node.nodesByCommunicationProfile.keys()][0];
+			const securityClass = getSecurityClassFromCommunicationProfile(
+				profile,
+			);
 			return createCCAPI(this, securityClass);
 		}
 	}
@@ -184,7 +196,7 @@ export class VirtualEndpoint implements IVirtualEndpoint {
 		const allCCs = distinct(
 			this._node.physicalNodes
 				.map((n) => n.getEndpoint(this.index))
-				.filter((e): e is Endpoint => !!e)
+				.filter((e) => !!e)
 				.flatMap((e) => [...e.implementedCommandClasses.keys()]),
 		);
 		for (const cc of allCCs) {
@@ -252,16 +264,5 @@ export class VirtualEndpoint implements IVirtualEndpoint {
 			);
 		}
 		return apiMethod.apply(CCAPI, args);
-	}
-
-	/**
-	 * @internal
-	 * DO NOT CALL THIS!
-	 */
-	public getNodeUnsafe(): never {
-		throw new ZWaveError(
-			`The node of a virtual endpoint cannot be accessed this way!`,
-			ZWaveErrorCodes.CC_NoNodeID,
-		);
 	}
 }

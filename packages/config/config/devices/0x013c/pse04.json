@@ -7,7 +7,18 @@
 		{
 			"productType": "0x0004",
 			"productId": "0x0084",
-			"zwaveAllianceId": [4191, 4258, 4272, 4278, 4286, 4292, 4296, 4303, 4306, 4311]
+			"zwaveAllianceId": [
+				4191,
+				4258,
+				4272,
+				4278,
+				4286,
+				4292,
+				4296,
+				4303,
+				4306,
+				4311
+			]
 		}
 	],
 	"firmwareVersion": {
@@ -51,8 +62,7 @@
 		{
 			"#": "3[0x02]",
 			"$import": "~/templates/master_template.json#base_enable_disable",
-			"label": "Sound",
-			"valueSize": 1
+			"label": "Sound"
 		},
 		{
 			"#": "3[0x04]",
@@ -60,7 +70,8 @@
 		},
 		{
 			"#": "4",
-			"label": "Temperature Reporting Threshold: Interval",
+			"$purpose": "reporting_interval.temperature",
+			"label": "Temperature Reporting Interval",
 			"valueSize": 1,
 			"unit": "30 seconds",
 			"minValue": 0,
@@ -79,6 +90,7 @@
 		},
 		{
 			"#": "6",
+			"$purpose": "reporting_interval.battery",
 			"label": "Battery Reporting Interval",
 			"valueSize": 1,
 			"minValue": 0,
@@ -143,7 +155,7 @@
 					"value": 4
 				},
 				{
-					"label": "Ding Dong",
+					"label": "Ding dong",
 					"value": 5
 				},
 				{
@@ -154,9 +166,9 @@
 		}
 	],
 	"metadata": {
-		"inclusion": "1. Have Z-Wave Controller entered inclusion mode.\n2. Pressing tamper key three times within 1.5 seconds to enter the inclusion mode.\n3. After add successful, the LED will light ON 1 second",
-		"exclusion": "1. Have Z-Wave Controller entered exclusion mode.\n2. Pressing tamper key three times within 1.5 seconds to enter the exclusion mode.\n3. Node ID has been excluded",
-		"reset": "1. Pressing tamper key four times within 1.5 seconds and do not release the tamper key in the 4th pressed, and the LED will light ON.\n2. After 3 seconds the LED will turn OFF, after that within 2 seconds, release the tamper key. If successful, the LED will light ON one second. Otherwise, the LED will flash once.\n3. IDs are excluded and all settings will reset to factory default",
+		"inclusion": "Press the tamper key three times within 1.5 seconds.",
+		"exclusion": "Press the tamper key three times within 1.5 seconds.",
+		"reset": "1. Press and hold the tamper key four times within 1.5 seconds, keeping it held on the 4th press\n2. Wait for the LED to light up for 3 seconds, then turn off\n3. Release the tamper key within 2 seconds after the LED turns off",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=product_documents/4191/PSE04_UserManual_Philio_V3_Certification_2.pdf"
 	}
 }

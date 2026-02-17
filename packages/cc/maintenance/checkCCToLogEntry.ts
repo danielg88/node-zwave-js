@@ -3,14 +3,15 @@
  */
 
 import { loadTSConfig, projectRoot } from "@zwave-js/maintenance";
-import * as path from "path";
+import esMain from "es-main";
+import * as path from "node:path";
 import ts from "typescript";
 
 export function checkCCToLogEntry(): void {
 	// Create a Program to represent the project, then pull out the
 	// source file to parse its AST.
 
-	const tsConfig = loadTSConfig("cc");
+	const tsConfig = loadTSConfig("cc", "");
 	const program = ts.createProgram(tsConfig.fileNames, tsConfig.options);
 
 	const results = new Map<
@@ -22,7 +23,7 @@ export function checkCCToLogEntry(): void {
 	for (const sourceFile of program.getSourceFiles()) {
 		const relativePath = path
 			.relative(projectRoot, sourceFile.fileName)
-			.replace(/\\/g, "/");
+			.replaceAll("\\", "/");
 
 		// Only look at files in this package
 		if (relativePath.startsWith("..")) continue;
@@ -78,7 +79,7 @@ export function checkCCToLogEntry(): void {
 		});
 	}
 
-	const sortedCCs = [...results.keys()].sort();
+	const sortedCCs = [...results.keys()].toSorted();
 	for (const cc of sortedCCs) {
 		const checkResult = results.get(cc)!;
 		console.error(
@@ -100,7 +101,7 @@ export function checkCCToLogEntry(): void {
 	}
 }
 
-if (require.main === module) {
+if (esMain(import.meta)) {
 	checkCCToLogEntry();
 	process.exit(0);
 }

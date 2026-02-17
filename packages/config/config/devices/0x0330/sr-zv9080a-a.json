@@ -47,15 +47,13 @@
 		},
 		{
 			"#": "3",
-			"label": "Working mode",
+			"label": "Working Mode",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 3,
 			"defaultValue": 2,
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "Light Mode",
+					"label": "Light mode",
 					"value": 0
 				},
 				{
@@ -67,7 +65,7 @@
 					"value": 2
 				},
 				{
-					"label": "Venetian mode (up/down and slats rotation)",
+					"label": "Venetian mode (Up/Down and slats rotation)",
 					"value": 3
 				}
 			]
@@ -81,7 +79,7 @@
 		{
 			"#": "5",
 			"$import": "~/templates/master_template.json#base_enable_disable",
-			"label": "Overcurrent protection",
+			"label": "Overcurrent Protection",
 			"defaultValue": 1
 		},
 		{
@@ -107,13 +105,11 @@
 			"label": "Switch Configuration",
 			"description": "Light mode only",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 4,
 			"defaultValue": 0,
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "Short press S1: Toggle Q1. Hold down S1: switch Q1 on. Release S1: Switch Q2 off. Short press S2: Toggle Q2. Hold down S2: switch Q2 on. Release S2: Switch Q1 off.",
+					"label": "Short press S1: Toggle Q1. Hold down S1: Switch Q1 on. Release S1: Switch Q2 off. Short press S2: Toggle Q2. Hold down S2: Switch Q2 on. Release S2: Switch Q1 off",
 					"value": 0
 				},
 				{
@@ -121,7 +117,7 @@
 					"value": 1
 				},
 				{
-					"label": "Hold down S1: switch Q1 on. Release S1: Switch Q2 off. Hold down S2: switch Q2 on. Release S2: Switch Q1 off.",
+					"label": "Hold down S1: Switch Q1 on. Release S1: Switch Q2 off. Hold down S2: Switch Q2 on. Release S2: Switch Q1 off",
 					"value": 2
 				},
 				{
@@ -129,7 +125,7 @@
 					"value": 3
 				},
 				{
-					"label": "Hold down S1: switch Q1/Q2 on. Hold down S2: switch Q1/Q2 off",
+					"label": "Hold down S1: Switch Q1/Q2 on. Hold down S2: Switch Q1/Q2 off",
 					"value": 4
 				}
 			]
@@ -143,8 +139,6 @@
 			"#": "9",
 			"label": "Send Central Scene Notifications",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 3,
 			"defaultValue": 1,
 			"allowManualEntry": false,
 			"options": [
@@ -168,6 +162,7 @@
 		},
 		{
 			"#": "10",
+			"$purpose": "reporting_threshold.power",
 			"label": "Power Change Report Threshold",
 			"valueSize": 1,
 			"unit": "W",
@@ -183,6 +178,7 @@
 		},
 		{
 			"#": "11",
+			"$purpose": "reporting_threshold.current",
 			"label": "Current Change Report Threshold",
 			"valueSize": 1,
 			"unit": "0.1 A",
@@ -198,6 +194,7 @@
 		},
 		{
 			"#": "12",
+			"$purpose": "reporting_threshold.voltage",
 			"label": "Voltage Change Report Threshold",
 			"valueSize": 1,
 			"unit": "V",
@@ -214,11 +211,13 @@
 		{
 			"#": "13",
 			"label": "Slats Rotation Time",
-			"description": "Venetian mode only. Allowable range: 5-250 (0.5-25s)",
+			"description": "Venetian mode only",
 			"valueSize": 1,
 			"unit": "0.1s",
-			"minValue": 0,
-			"maxValue": 250,
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [5, 250] }
+			],
 			"defaultValue": 15,
 			"unsigned": true,
 			"options": [
@@ -230,9 +229,10 @@
 		},
 		{
 			"#": "14",
+			"$purpose": "reporting_interval.energy",
 			"label": "Energy Report Interval",
 			"valueSize": 4,
-			"unit": "s",
+			"unit": "seconds",
 			"minValue": 60,
 			"maxValue": 2678400,
 			"defaultValue": 3600

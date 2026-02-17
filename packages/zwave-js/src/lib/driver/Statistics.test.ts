@@ -1,7 +1,7 @@
 import { Mixin } from "@zwave-js/shared";
-import test from "ava";
 import EventEmitter from "node:events";
-import { StatisticsHost } from "./Statistics";
+import { test } from "vitest";
+import { StatisticsHost } from "./Statistics.js";
 
 interface TestStatistics {
 	one: number;
@@ -17,7 +17,6 @@ class TestStatisticsHost extends StatisticsHost<TestStatistics> {
 	}
 }
 
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
 interface Test extends TestStatisticsHost {}
 
 @Mixin([TestStatisticsHost])
@@ -25,7 +24,7 @@ class Test extends EventEmitter {}
 
 test("the statistics property is available and has the correct defaults", (t) => {
 	const test = new Test();
-	t.deepEqual(test.statistics, {
+	t.expect(test.statistics).toStrictEqual({
 		one: 1,
 		two: 2,
 	});

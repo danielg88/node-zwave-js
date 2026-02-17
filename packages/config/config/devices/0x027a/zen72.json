@@ -2,7 +2,7 @@
 // 1.1 -> 10.0 -> (10.20 = 2.0) -> (10.30 = 2.10) -> (10.40 = 2.20 = 3.10) -> 3.20
 
 // Conditionals:
-// 10.0 and later: firmwareVersion >= 10.0
+// 10.0 and later: firmwareVersion >= 2.0
 // 10.20 and later: firmwareVersion >= 2.0 && firmwareVersion < 10.0 || firmwareVersion >= 10.20
 // 10.30 and later: firmwareVersion >= 2.10 && firmwareVersion < 10.0 || firmwareVersion >= 10.30
 // 10.40 and later: firmwareVersion >= 2.20 && firmwareVersion < 10.0 || firmwareVersion >= 10.40
@@ -11,14 +11,8 @@
 {
 	"manufacturer": "Zooz",
 	"manufacturerId": "0x027a",
-	"label": [
-		{
-			"$if": "firmwareVersion >= 3.10 && firmwareVersion < 10.0",
-			"value": "ZEN72 800LR"
-		},
-		"ZEN72"
-	],
-	"description": "Dimmer Switch",
+	"label": "ZEN72",
+	"description": "Dimmer",
 	"devices": [
 		{
 			"productType": "0x7000",
@@ -74,11 +68,11 @@
 		},
 		{
 			"#": "3",
-			"$import": "templates/zooz_template.json#auto_off_timer_0x_3x_7x"
+			"$import": "templates/zooz_template.json#auto_off_timer_0x_1x_3x_7x"
 		},
 		{
 			"#": "5",
-			"$import": "templates/zooz_template.json#auto_on_timer_0x_3x_7x"
+			"$import": "templates/zooz_template.json#auto_on_timer_0x_1x_3x_7x"
 		},
 		{
 			"#": "7[0x01]",
@@ -190,7 +184,8 @@
 		},
 		{
 			"#": "18",
-			"$import": "templates/zooz_template.json#custom_brightness"
+			"$import": "templates/zooz_template.json#custom_brightness",
+			"label": "Custom Brightness Level (Manual Control)"
 		},
 		{
 			"#": "22",
@@ -198,13 +193,42 @@
 		},
 		{
 			"#": "26",
-			"$if": "firmwareVersion >= 10.0",
+			"$if": "firmwareVersion >= 2.0",
 			"$import": "templates/zooz_template.json#local_programming"
 		},
 		{
 			"#": "30",
 			"$if": "firmwareVersion >= 2.0 && firmwareVersion < 10.0 || firmwareVersion >= 10.20",
 			"$import": "templates/zooz_template.json#local_dimming_speed_group_3_and_4"
+		},
+		{
+			"#": "33",
+			"$if": "firmwareVersion >= 3.40 && firmwareVersion < 10.0",
+			"$import": "templates/zooz_template.json#on_off_switch_mode"
+		},
+		{
+			"#": "34",
+			"$if": "firmwareVersion >= 3.50 && firmwareVersion < 10.0",
+			"$import": "templates/zooz_template.json#custom_brightness",
+			"label": "Custom Brightness Level (Z-Wave Control)"
+		},
+		{
+			"#": "35",
+			"$if": "firmwareVersion >= 3.60 && firmwareVersion < 10.0",
+			"$import": "~/templates/master_template.json#base_enable_disable_inverted",
+			"label": "Scene Control Multi-Tap",
+			"description": "When disabled, only single taps report via central scene.",
+			"defaultValue": 0
+		},
+		{
+			"#": "36",
+			"$if": "firmwareVersion >= 3.60 && firmwareVersion < 10.0",
+			"$import": "templates/zooz_template.json#led_indicator_multi_color"
+		},
+		{
+			"#": "37",
+			"$if": "firmwareVersion >= 3.60 && firmwareVersion < 10.0",
+			"$import": "templates/zooz_template.json#gamma_factor"
 		}
 	],
 	"compat": {
@@ -213,9 +237,9 @@
 		"skipConfigurationInfoQuery": true
 	},
 	"metadata": {
-		"inclusion": "1. Initiate inclusion (pairing) in the app (or web interface).\n2. TAP UP 3 TIMES QUICKLY if using traditional Z-Wave inclusion.\n3. The LED indicator will blink blue to signal communication and turn green for 3 seconds if inclusion is successful or turn red for 3 seconds if the pairing attempt fails",
-		"exclusion": "1. Bring your Z-Wave gateway (hub) close to the switch if possible\n2. Put the Z-Wave hub into exclusion mode (not sure how to do that? ask@getzooz.com) \n3. Tap the lower paddle on the switch 3 times quickly (the LED indicator will start blinking blue)\n4. Your hub will confirm exclusion, the LED indicator on the switch will turn green for 3 seconds, and the device will disappear from your controller's device list",
-		"reset": "If your primary controller is missing or inoperable, you may need to reset the device to factory settings. To reset the switch, press and hold the lower paddle for 10 seconds until the LED indicator starts blinking. Release paddle, and immediately after, tap the lower paddle 5 times to complete the reset. The LED indicator will flash blue 3 times and turn red for 3 seconds to confirm successful reset",
+		"inclusion": "Tap the upper paddle 3 times quickly. The LED indicator will blink blue and turn green for 3 seconds if inclusion is successful or turn red for 3 seconds if the pairing attempt fails.",
+		"exclusion": "1. Tap the lower paddle on the switch 3 times quickly\n2. The LED indicator will start blinking blue\n3. It will turn green for 3 seconds when exclusion is complete",
+		"reset": "1. Press and hold the lower paddle for 10 seconds until the LED indicator starts blinking\n2. Release paddle\n3. Immediately tap the lower paddle 5 times to complete the reset\n4. It will flash blue 3 times and turn red for 3 seconds to confirm successful reset",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=product_documents/4108/zooz-700-series-z-wave-dimmer-zen72-manual.pdf"
 	}
 }

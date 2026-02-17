@@ -1,26 +1,39 @@
-import { type CompatOverrideQueries } from "@zwave-js/config";
+import type { CompatOverrideQueries, GetDeviceConfig } from "@zwave-js/config";
 import {
 	CommandClasses,
+	type ControlsCC,
 	type Duration,
-	type IVirtualEndpoint,
-	type IZWaveEndpoint,
-	type IZWaveNode,
+	type EndpointId,
+	type GetEndpoint,
+	type GetNode,
+	type GetSafeCCVersion,
+	type GetSupportedCCVersion,
+	type GetValueDB,
+	type HostIDs,
+	type ListenBehavior,
+	type LogNode,
 	type MaybeNotKnown,
 	NODE_ID_BROADCAST,
+	NODE_ID_BROADCAST_LR,
 	NOT_KNOWN,
+	type NodeId,
+	type PhysicalNodes,
+	type QueryNodeInterviewStage,
+	type QueryNodeStatus,
+	type SecurityManagers,
 	type SendCommandOptions,
 	type SupervisionResult,
+	type SupportsCC,
 	type TXReport,
 	type ValueChangeOptions,
 	type ValueDB,
 	type ValueID,
+	type VirtualEndpointId,
 	ZWaveError,
 	ZWaveErrorCodes,
 	getCCName,
-	isZWaveError,
 	stripUndefined,
 } from "@zwave-js/core";
-import type { ZWaveApplicationHost } from "@zwave-js/host";
 import {
 	type AllOrNone,
 	type OnlyMethods,
@@ -34,8 +47,18 @@ import {
 	getCCValues,
 	getCommandClass,
 	getImplementedVersion,
-} from "./CommandClassDecorators";
-import { type CCValue, type StaticCCValue } from "./Values";
+} from "./CommandClassDecorators.js";
+import type { CCValue, StaticCCValue } from "./Values.js";
+import type { SendCommand } from "./traits.js";
+import type {
+	GetRefreshValueTimeouts,
+	GetUserPreferences,
+	SchedulePoll,
+} from "./traits.js";
+
+// Import and re-export generated types
+import type { CCAPIs, CCNameMap } from "./_CCAPI.generated.js";
+export type { CCAPIs, CCNameMap };
 
 export type ValueIDProperties = Pick<ValueID, "property" | "propertyKey">;
 
@@ -67,7 +90,7 @@ export type SetValueImplementationHooks =
 		// Check if a verification of the set value is required, even if the API response suggests otherwise
 		forceVerifyChanges?: () => boolean;
 		// Verify the changes
-		verifyChanges?: () => void | Promise<void>;
+		verifyChanges?: (result?: SupervisionResult) => void | Promise<void>;
 	};
 
 export type SetValueImplementationHooksFactory = (
@@ -142,10 +165,58 @@ export function throwWrongValueType(
 	);
 }
 
-export interface SchedulePollOptions {
+export interface CCAPISchedulePollOptions {
 	duration?: Duration;
 	transition?: "fast" | "slow";
 }
+
+// Defines the necessary traits the host passed to a CC API must have
+export type CCAPIHost<TNode extends CCAPINode = CCAPINode> =
+	& HostIDs
+	& GetNode<TNode>
+	& GetValueDB
+	& GetSupportedCCVersion
+	& GetSafeCCVersion
+	& SecurityManagers
+	& GetDeviceConfig
+	& SendCommand
+	& GetRefreshValueTimeouts
+	& GetUserPreferences
+	& SchedulePoll
+	& LogNode;
+
+// Defines the necessary traits a node passed to a CC API must have
+export type CCAPINode =
+	& NodeId
+	& ListenBehavior
+	& QueryNodeStatus
+	& QueryNodeInterviewStage;
+
+// Defines the necessary traits an endpoint passed to a CC API must have
+export type CCAPIEndpoint =
+	& (
+		| (
+			// Physical endpoints must let us query their controlled CCs
+			EndpointId & ControlsCC
+		)
+		| (
+			// Virtual endpoints must let us query their physical nodes,
+			// the CCs those nodes implement, and access the endpoints of those
+			// physical nodes
+			VirtualEndpointId & {
+				node: PhysicalNodes<
+					& NodeId
+					& SupportsCC
+					& ControlsCC
+					& GetEndpoint<EndpointId & SupportsCC & ControlsCC>
+				>;
+			}
+		)
+	)
+	& SupportsCC;
+
+export type PhysicalCCAPIEndpoint = CCAPIEndpoint & EndpointId;
+export type VirtualCCAPIEndpoint = CCAPIEndpoint & VirtualEndpointId;
 
 /**
  * The base class for all CC APIs exposed via `Node.commandClasses.<CCName>`
@@ -153,16 +224,16 @@ export interface SchedulePollOptions {
  */
 export class CCAPI {
 	public constructor(
-		protected readonly applHost: ZWaveApplicationHost,
-		protected readonly endpoint: IZWaveEndpoint | IVirtualEndpoint,
+		protected readonly host: CCAPIHost,
+		protected readonly endpoint: CCAPIEndpoint,
 	) {
 		this.ccId = getCommandClass(this);
 	}
 
 	public static create<T extends CommandClasses>(
 		ccId: T,
-		applHost: ZWaveApplicationHost,
-		endpoint: IZWaveEndpoint | IVirtualEndpoint,
+		host: CCAPIHost,
+		endpoint: CCAPIEndpoint,
 		requireSupport?: boolean,
 	): CommandClasses extends T ? CCAPI : CCToAPI<T> {
 		const APIConstructor = getAPI(ccId);
@@ -177,7 +248,7 @@ export class CCAPI {
 				ZWaveErrorCodes.CC_NoAPI,
 			);
 		}
-		const apiInstance = new APIConstructor(applHost, endpoint);
+		const apiInstance = new APIConstructor(host, endpoint);
 
 		// Only require support for physical endpoints by default
 		requireSupport ??= !endpoint.virtual;
@@ -199,7 +270,8 @@ export class CCAPI {
 						if (endpoint.virtual) {
 							const hasNodeId =
 								typeof endpoint.nodeId === "number"
-								&& endpoint.nodeId !== NODE_ID_BROADCAST;
+								&& endpoint.nodeId !== NODE_ID_BROADCAST
+								&& endpoint.nodeId !== NODE_ID_BROADCAST_LR;
 							messageStart = `${
 								hasNodeId ? "The" : "This"
 							} virtual node${
@@ -225,12 +297,12 @@ export class CCAPI {
 						&& !endpoint.virtual
 						&& typeof fallback === "function"
 					) {
-						const overrides = applHost.getDeviceConfig?.(
+						const overrides = host.getDeviceConfig?.(
 							endpoint.nodeId,
 						)?.compat?.overrideQueries;
 						if (overrides?.hasOverride(ccId)) {
 							return overrideQueriesWrapper(
-								applHost,
+								host,
 								endpoint,
 								ccId,
 								property,
@@ -276,7 +348,7 @@ export class CCAPI {
 	}
 
 	/** Whether a successful setValue call should imply that the value was successfully updated */
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	// oxlint-disable-next-line no-unused-vars
 	public isSetValueOptimistic(valueId: ValueID): boolean {
 		return true;
 	}
@@ -299,21 +371,22 @@ export class CCAPI {
 	protected schedulePoll(
 		{ property, propertyKey }: ValueIDProperties,
 		expectedValue: unknown,
-		{ duration, transition = "slow" }: SchedulePollOptions = {},
+		{ duration, transition = "slow" }: CCAPISchedulePollOptions = {},
 	): boolean {
 		// Figure out the delay. If a non-zero duration was given or this is a "fast" transition,
 		// use/add the short delay. Otherwise, default to the long delay.
 		const durationMs = duration?.toMilliseconds() ?? 0;
+		const timeouts = this.host.getRefreshValueTimeouts();
 		const additionalDelay = !!durationMs || transition === "fast"
-			? this.applHost.options.timeouts.refreshValueAfterTransition
-			: this.applHost.options.timeouts.refreshValue;
+			? timeouts.refreshValueAfterTransition
+			: timeouts.refreshValue;
 		const timeoutMs = durationMs + additionalDelay;
 
 		if (this.isSinglecast()) {
-			const node = this.endpoint.getNodeUnsafe();
+			const node = this.host.getNode(this.endpoint.nodeId);
 			if (!node) return false;
 
-			return this.applHost.schedulePoll(
+			return this.host.schedulePoll(
 				node.id,
 				{
 					commandClass: this.ccId,
@@ -333,7 +406,7 @@ export class CCAPI {
 			);
 			let ret = false;
 			for (const node of supportingNodes) {
-				ret ||= this.applHost.schedulePoll(
+				ret ||= this.host.schedulePoll(
 					node.id,
 					{
 						commandClass: this.ccId,
@@ -355,12 +428,12 @@ export class CCAPI {
 	 * Retrieves the version of the given CommandClass this endpoint implements
 	 */
 	public get version(): number {
-		if (this.isSinglecast() && this.endpoint.nodeId !== NODE_ID_BROADCAST) {
-			return this.applHost.getSafeCCVersion(
+		if (this.isSinglecast()) {
+			return this.host.getSafeCCVersion(
 				this.ccId,
 				this.endpoint.nodeId,
 				this.endpoint.index,
-			);
+			) ?? 0;
 		} else {
 			return getImplementedVersion(this.ccId);
 		}
@@ -382,7 +455,7 @@ export class CCAPI {
 	 * Determine whether the linked node supports a specific command of this command class.
 	 * {@link NOT_KNOWN} (`undefined`) means that the information has not been received yet
 	 */
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	// oxlint-disable-next-line no-unused-vars
 	public supportsCommand(command: number): MaybeNotKnown<boolean> {
 		// This needs to be overwritten per command class. In the default implementation, we don't know anything!
 		return NOT_KNOWN;
@@ -414,8 +487,8 @@ export class CCAPI {
 	}
 
 	protected assertPhysicalEndpoint(
-		endpoint: IZWaveEndpoint | IVirtualEndpoint,
-	): asserts endpoint is IZWaveEndpoint {
+		endpoint: EndpointId | VirtualEndpointId,
+	): asserts endpoint is EndpointId {
 		if (endpoint.virtual) {
 			throw new ZWaveError(
 				`This method is not supported for virtual nodes!`,
@@ -514,16 +587,19 @@ export class CCAPI {
 		}) as any;
 	}
 
-	protected isSinglecast(): this is this & { endpoint: IZWaveEndpoint } {
+	protected isSinglecast(): this is this & {
+		endpoint: PhysicalCCAPIEndpoint;
+	} {
 		return (
 			!this.endpoint.virtual
 			&& typeof this.endpoint.nodeId === "number"
 			&& this.endpoint.nodeId !== NODE_ID_BROADCAST
+			&& this.endpoint.nodeId !== NODE_ID_BROADCAST_LR
 		);
 	}
 
 	protected isMulticast(): this is this & {
-		endpoint: IVirtualEndpoint & {
+		endpoint: VirtualCCAPIEndpoint & {
 			nodeId: number[];
 		};
 	} {
@@ -531,46 +607,22 @@ export class CCAPI {
 	}
 
 	protected isBroadcast(): this is this & {
-		endpoint: IVirtualEndpoint & {
-			nodeId: typeof NODE_ID_BROADCAST;
+		endpoint: VirtualCCAPIEndpoint & {
+			nodeId: typeof NODE_ID_BROADCAST | typeof NODE_ID_BROADCAST_LR;
 		};
 	} {
 		return (
-			this.endpoint.virtual && this.endpoint.nodeId === NODE_ID_BROADCAST
+			this.endpoint.virtual
+			&& (this.endpoint.nodeId === NODE_ID_BROADCAST
+				|| this.endpoint.nodeId === NODE_ID_BROADCAST_LR)
 		);
-	}
-
-	/**
-	 * Returns the node this CC API is linked to. Throws if the controller is not yet ready.
-	 */
-	public getNode(): IZWaveNode | undefined {
-		if (this.isSinglecast()) {
-			return this.applHost.nodes.get(this.endpoint.nodeId);
-		}
-	}
-
-	/**
-	 * @internal
-	 * Returns the node this CC API is linked to (or undefined if the node doesn't exist)
-	 */
-	public getNodeUnsafe(): IZWaveNode | undefined {
-		try {
-			return this.getNode();
-		} catch (e) {
-			// This was expected
-			if (isZWaveError(e) && e.code === ZWaveErrorCodes.Driver_NotReady) {
-				return undefined;
-			}
-			// Something else happened
-			throw e;
-		}
 	}
 
 	/** Returns the value DB for this CC API's node (if it can be safely accessed) */
 	protected tryGetValueDB(): ValueDB | undefined {
 		if (!this.isSinglecast()) return;
 		try {
-			return this.applHost.getValueDB(this.endpoint.nodeId);
+			return this.host.getValueDB(this.endpoint.nodeId);
 		} catch {
 			return;
 		}
@@ -580,7 +632,7 @@ export class CCAPI {
 	protected getValueDB(): ValueDB {
 		if (this.isSinglecast()) {
 			try {
-				return this.applHost.getValueDB(this.endpoint.nodeId);
+				return this.host.getValueDB(this.endpoint.nodeId);
 			} catch {
 				throw new ZWaveError(
 					"The node for this CC does not exist or the driver is not ready yet",
@@ -596,8 +648,8 @@ export class CCAPI {
 }
 
 function overrideQueriesWrapper(
-	applHost: ZWaveApplicationHost,
-	endpoint: IZWaveEndpoint,
+	ctx: GetValueDB & LogNode,
+	endpoint: PhysicalCCAPIEndpoint,
 	ccId: CommandClasses,
 	method: string,
 	overrides: CompatOverrideQueries,
@@ -613,7 +665,7 @@ function overrideQueriesWrapper(
 		);
 		if (!match) return fallback.call(this, ...args);
 
-		applHost.controllerLog.logNode(endpoint.nodeId, {
+		ctx.logNode(endpoint.nodeId, {
 			message: `API call ${method} for ${
 				getCCName(
 					ccId,
@@ -625,7 +677,7 @@ function overrideQueriesWrapper(
 
 		const ccValues = getCCValues(ccId);
 		if (ccValues) {
-			const valueDB = applHost.getValueDB(endpoint.nodeId);
+			const valueDB = ctx.getValueDB(endpoint.nodeId);
 
 			const prop2value = (prop: string): CCValue | undefined => {
 				// We use a simplistic parser to support dynamic value IDs:
@@ -665,7 +717,7 @@ function overrideQueriesWrapper(
 								value,
 							);
 						} else {
-							applHost.controllerLog.logNode(endpoint.nodeId, {
+							ctx.logNode(endpoint.nodeId, {
 								message:
 									`Failed to persist value ${prop} during overridden API call: value does not exist`,
 								level: "error",
@@ -673,7 +725,7 @@ function overrideQueriesWrapper(
 							});
 						}
 					} catch (e) {
-						applHost.controllerLog.logNode(endpoint.nodeId, {
+						ctx.logNode(endpoint.nodeId, {
 							message:
 								`Failed to persist value ${prop} during overridden API call: ${
 									getErrorMessage(
@@ -705,7 +757,7 @@ function overrideQueriesWrapper(
 								},
 							);
 						} else {
-							applHost.controllerLog.logNode(endpoint.nodeId, {
+							ctx.logNode(endpoint.nodeId, {
 								message:
 									`Failed to extend value metadata ${prop} during overridden API call: value does not exist`,
 								level: "error",
@@ -713,7 +765,7 @@ function overrideQueriesWrapper(
 							});
 						}
 					} catch (e) {
-						applHost.controllerLog.logNode(endpoint.nodeId, {
+						ctx.logNode(endpoint.nodeId, {
 							message:
 								`Failed to extend value metadata ${prop} during overridden API call: ${
 									getErrorMessage(
@@ -736,98 +788,21 @@ function overrideQueriesWrapper(
 /** A CC API that is only available for physical endpoints */
 export class PhysicalCCAPI extends CCAPI {
 	public constructor(
-		applHost: ZWaveApplicationHost,
-		endpoint: IZWaveEndpoint | IVirtualEndpoint,
+		host: CCAPIHost,
+		endpoint: CCAPIEndpoint,
 	) {
-		super(applHost, endpoint);
+		super(host, endpoint);
 		this.assertPhysicalEndpoint(endpoint);
 	}
 
-	declare protected readonly endpoint: IZWaveEndpoint;
+	declare protected readonly endpoint: PhysicalCCAPIEndpoint;
 }
 
 export type APIConstructor<T extends CCAPI = CCAPI> = new (
-	applHost: ZWaveApplicationHost,
-	endpoint: IZWaveEndpoint | IVirtualEndpoint,
+	host: CCAPIHost,
+	endpoint: CCAPIEndpoint,
 ) => T;
 
-// This type is auto-generated by maintenance/generateCCAPIInterface.ts
-// Do not edit it by hand or your changes will be lost
-type CCNameMap = {
-	"Alarm Sensor": typeof CommandClasses["Alarm Sensor"];
-	Association: typeof CommandClasses["Association"];
-	"Association Group Information":
-		typeof CommandClasses["Association Group Information"];
-	"Barrier Operator": typeof CommandClasses["Barrier Operator"];
-	Basic: typeof CommandClasses["Basic"];
-	Battery: typeof CommandClasses["Battery"];
-	"Binary Sensor": typeof CommandClasses["Binary Sensor"];
-	"Binary Switch": typeof CommandClasses["Binary Switch"];
-	"CRC-16 Encapsulation": typeof CommandClasses["CRC-16 Encapsulation"];
-	"Central Scene": typeof CommandClasses["Central Scene"];
-	"Climate Control Schedule":
-		typeof CommandClasses["Climate Control Schedule"];
-	Clock: typeof CommandClasses["Clock"];
-	"Color Switch": typeof CommandClasses["Color Switch"];
-	Configuration: typeof CommandClasses["Configuration"];
-	"Device Reset Locally": typeof CommandClasses["Device Reset Locally"];
-	"Door Lock": typeof CommandClasses["Door Lock"];
-	"Door Lock Logging": typeof CommandClasses["Door Lock Logging"];
-	"Energy Production": typeof CommandClasses["Energy Production"];
-	"Entry Control": typeof CommandClasses["Entry Control"];
-	"Firmware Update Meta Data":
-		typeof CommandClasses["Firmware Update Meta Data"];
-	"Humidity Control Mode": typeof CommandClasses["Humidity Control Mode"];
-	"Humidity Control Operating State":
-		typeof CommandClasses["Humidity Control Operating State"];
-	"Humidity Control Setpoint":
-		typeof CommandClasses["Humidity Control Setpoint"];
-	"Inclusion Controller": typeof CommandClasses["Inclusion Controller"];
-	Indicator: typeof CommandClasses["Indicator"];
-	Irrigation: typeof CommandClasses["Irrigation"];
-	Language: typeof CommandClasses["Language"];
-	Lock: typeof CommandClasses["Lock"];
-	"Manufacturer Proprietary":
-		typeof CommandClasses["Manufacturer Proprietary"];
-	"Manufacturer Specific": typeof CommandClasses["Manufacturer Specific"];
-	Meter: typeof CommandClasses["Meter"];
-	"Multi Channel Association":
-		typeof CommandClasses["Multi Channel Association"];
-	"Multi Channel": typeof CommandClasses["Multi Channel"];
-	"Multi Command": typeof CommandClasses["Multi Command"];
-	"Multilevel Sensor": typeof CommandClasses["Multilevel Sensor"];
-	"Multilevel Switch": typeof CommandClasses["Multilevel Switch"];
-	"No Operation": typeof CommandClasses["No Operation"];
-	"Node Naming and Location":
-		typeof CommandClasses["Node Naming and Location"];
-	Notification: typeof CommandClasses["Notification"];
-	Powerlevel: typeof CommandClasses["Powerlevel"];
-	Protection: typeof CommandClasses["Protection"];
-	"Scene Activation": typeof CommandClasses["Scene Activation"];
-	"Scene Actuator Configuration":
-		typeof CommandClasses["Scene Actuator Configuration"];
-	"Scene Controller Configuration":
-		typeof CommandClasses["Scene Controller Configuration"];
-	"Schedule Entry Lock": typeof CommandClasses["Schedule Entry Lock"];
-	"Security 2": typeof CommandClasses["Security 2"];
-	Security: typeof CommandClasses["Security"];
-	"Sound Switch": typeof CommandClasses["Sound Switch"];
-	Supervision: typeof CommandClasses["Supervision"];
-	"Thermostat Fan Mode": typeof CommandClasses["Thermostat Fan Mode"];
-	"Thermostat Fan State": typeof CommandClasses["Thermostat Fan State"];
-	"Thermostat Mode": typeof CommandClasses["Thermostat Mode"];
-	"Thermostat Operating State":
-		typeof CommandClasses["Thermostat Operating State"];
-	"Thermostat Setback": typeof CommandClasses["Thermostat Setback"];
-	"Thermostat Setpoint": typeof CommandClasses["Thermostat Setpoint"];
-	Time: typeof CommandClasses["Time"];
-	"Time Parameters": typeof CommandClasses["Time Parameters"];
-	"User Code": typeof CommandClasses["User Code"];
-	Version: typeof CommandClasses["Version"];
-	"Wake Up": typeof CommandClasses["Wake Up"];
-	"Window Covering": typeof CommandClasses["Window Covering"];
-	"Z-Wave Plus Info": typeof CommandClasses["Z-Wave Plus Info"];
-};
 export type CCToName<CC extends CommandClasses> = {
 	[K in keyof CCNameMap]: CCNameMap[K] extends CC ? K : never;
 }[keyof CCNameMap];
@@ -844,7 +819,7 @@ export type APIMethodsOf<CC extends CCNameOrId> = Omit<
 	OnlyMethods<CCToAPI<CC>>,
 	| "ccId"
 	| "getNode"
-	| "getNodeUnsafe"
+	| "tryGetNode"
 	| "isSetValueOptimistic"
 	| "isSupported"
 	| "pollValue"
@@ -903,97 +878,4 @@ export function normalizeCCNameOrId(
 	}
 
 	return ret;
-}
-
-// This interface is auto-generated by maintenance/generateCCAPIInterface.ts
-// Do not edit it by hand or your changes will be lost
-export interface CCAPIs {
-	[Symbol.iterator](): Iterator<CCAPI>;
-
-	// AUTO GENERATION BELOW
-	"Alarm Sensor": import("../cc/AlarmSensorCC").AlarmSensorCCAPI;
-	Association: import("../cc/AssociationCC").AssociationCCAPI;
-	"Association Group Information":
-		import("../cc/AssociationGroupInfoCC").AssociationGroupInfoCCAPI;
-	"Barrier Operator": import("../cc/BarrierOperatorCC").BarrierOperatorCCAPI;
-	Basic: import("../cc/BasicCC").BasicCCAPI;
-	Battery: import("../cc/BatteryCC").BatteryCCAPI;
-	"Binary Sensor": import("../cc/BinarySensorCC").BinarySensorCCAPI;
-	"Binary Switch": import("../cc/BinarySwitchCC").BinarySwitchCCAPI;
-	"CRC-16 Encapsulation": import("../cc/CRC16CC").CRC16CCAPI;
-	"Central Scene": import("../cc/CentralSceneCC").CentralSceneCCAPI;
-	"Climate Control Schedule":
-		import("../cc/ClimateControlScheduleCC").ClimateControlScheduleCCAPI;
-	Clock: import("../cc/ClockCC").ClockCCAPI;
-	"Color Switch": import("../cc/ColorSwitchCC").ColorSwitchCCAPI;
-	Configuration: import("../cc/ConfigurationCC").ConfigurationCCAPI;
-	"Device Reset Locally":
-		import("../cc/DeviceResetLocallyCC").DeviceResetLocallyCCAPI;
-	"Door Lock": import("../cc/DoorLockCC").DoorLockCCAPI;
-	"Door Lock Logging": import("../cc/DoorLockLoggingCC").DoorLockLoggingCCAPI;
-	"Energy Production":
-		import("../cc/EnergyProductionCC").EnergyProductionCCAPI;
-	"Entry Control": import("../cc/EntryControlCC").EntryControlCCAPI;
-	"Firmware Update Meta Data":
-		import("../cc/FirmwareUpdateMetaDataCC").FirmwareUpdateMetaDataCCAPI;
-	"Humidity Control Mode":
-		import("../cc/HumidityControlModeCC").HumidityControlModeCCAPI;
-	"Humidity Control Operating State":
-		import("../cc/HumidityControlOperatingStateCC").HumidityControlOperatingStateCCAPI;
-	"Humidity Control Setpoint":
-		import("../cc/HumidityControlSetpointCC").HumidityControlSetpointCCAPI;
-	"Inclusion Controller":
-		import("../cc/InclusionControllerCC").InclusionControllerCCAPI;
-	Indicator: import("../cc/IndicatorCC").IndicatorCCAPI;
-	Irrigation: import("../cc/IrrigationCC").IrrigationCCAPI;
-	Language: import("../cc/LanguageCC").LanguageCCAPI;
-	Lock: import("../cc/LockCC").LockCCAPI;
-	"Manufacturer Proprietary":
-		import("../cc/ManufacturerProprietaryCC").ManufacturerProprietaryCCAPI;
-	"Manufacturer Specific":
-		import("../cc/ManufacturerSpecificCC").ManufacturerSpecificCCAPI;
-	Meter: import("../cc/MeterCC").MeterCCAPI;
-	"Multi Channel Association":
-		import("../cc/MultiChannelAssociationCC").MultiChannelAssociationCCAPI;
-	"Multi Channel": import("../cc/MultiChannelCC").MultiChannelCCAPI;
-	"Multi Command": import("../cc/MultiCommandCC").MultiCommandCCAPI;
-	"Multilevel Sensor":
-		import("../cc/MultilevelSensorCC").MultilevelSensorCCAPI;
-	"Multilevel Switch":
-		import("../cc/MultilevelSwitchCC").MultilevelSwitchCCAPI;
-	"No Operation": import("../cc/NoOperationCC").NoOperationCCAPI;
-	"Node Naming and Location":
-		import("../cc/NodeNamingCC").NodeNamingAndLocationCCAPI;
-	Notification: import("../cc/NotificationCC").NotificationCCAPI;
-	Powerlevel: import("../cc/PowerlevelCC").PowerlevelCCAPI;
-	Protection: import("../cc/ProtectionCC").ProtectionCCAPI;
-	"Scene Activation": import("../cc/SceneActivationCC").SceneActivationCCAPI;
-	"Scene Actuator Configuration":
-		import("../cc/SceneActuatorConfigurationCC").SceneActuatorConfigurationCCAPI;
-	"Scene Controller Configuration":
-		import("../cc/SceneControllerConfigurationCC").SceneControllerConfigurationCCAPI;
-	"Schedule Entry Lock":
-		import("../cc/ScheduleEntryLockCC").ScheduleEntryLockCCAPI;
-	"Security 2": import("../cc/Security2CC").Security2CCAPI;
-	Security: import("../cc/SecurityCC").SecurityCCAPI;
-	"Sound Switch": import("../cc/SoundSwitchCC").SoundSwitchCCAPI;
-	Supervision: import("../cc/SupervisionCC").SupervisionCCAPI;
-	"Thermostat Fan Mode":
-		import("../cc/ThermostatFanModeCC").ThermostatFanModeCCAPI;
-	"Thermostat Fan State":
-		import("../cc/ThermostatFanStateCC").ThermostatFanStateCCAPI;
-	"Thermostat Mode": import("../cc/ThermostatModeCC").ThermostatModeCCAPI;
-	"Thermostat Operating State":
-		import("../cc/ThermostatOperatingStateCC").ThermostatOperatingStateCCAPI;
-	"Thermostat Setback":
-		import("../cc/ThermostatSetbackCC").ThermostatSetbackCCAPI;
-	"Thermostat Setpoint":
-		import("../cc/ThermostatSetpointCC").ThermostatSetpointCCAPI;
-	Time: import("../cc/TimeCC").TimeCCAPI;
-	"Time Parameters": import("../cc/TimeParametersCC").TimeParametersCCAPI;
-	"User Code": import("../cc/UserCodeCC").UserCodeCCAPI;
-	Version: import("../cc/VersionCC").VersionCCAPI;
-	"Wake Up": import("../cc/WakeUpCC").WakeUpCCAPI;
-	"Window Covering": import("../cc/WindowCoveringCC").WindowCoveringCCAPI;
-	"Z-Wave Plus Info": import("../cc/ZWavePlusCC").ZWavePlusCCAPI;
 }

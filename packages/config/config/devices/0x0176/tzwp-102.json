@@ -2,7 +2,7 @@
 	"manufacturer": "Telldus Technologies AB",
 	"manufacturerId": "0x0176",
 	"label": "TZWP-102",
-	"description": "Telldus socket and energy meter",
+	"description": "Socket and Energy Meter",
 	"devices": [
 		{
 			"productType": "0x0003",
@@ -16,21 +16,10 @@
 	"paramInformation": [
 		{
 			"#": "1",
-			"label": "Overcurrent protection",
+			"$import": "~/templates/master_template.json#base_enable_disable",
+			"label": "Overcurrent Protection",
 			"description": "If current exceeds 16A load will be switched off",
-			"valueSize": 1,
-			"defaultValue": 1,
-			"allowManualEntry": false,
-			"options": [
-				{
-					"label": "Disabled",
-					"value": 0
-				},
-				{
-					"label": "Enabled",
-					"value": 1
-				}
-			]
+			"defaultValue": 1
 		},
 		{
 			"#": "2",
@@ -52,14 +41,14 @@
 					"value": 1
 				},
 				{
-					"label": "Basic Report when Load status not changed by ZWave",
+					"label": "Basic Report when load status not changed by Z-Wave",
 					"value": 2
 				}
 			]
 		},
 		{
 			"#": "4",
-			"label": "Configure LED mode",
+			"label": "Configure LED Mode",
 			"valueSize": 1,
 			"defaultValue": 0,
 			"allowManualEntry": false,
@@ -76,6 +65,7 @@
 		},
 		{
 			"#": "16",
+			"$purpose": "reporting_threshold.power",
 			"label": "Power Consumption Reports: Change Threshold",
 			"valueSize": 2,
 			"unit": "W",
@@ -91,6 +81,7 @@
 		},
 		{
 			"#": "17",
+			"$purpose": "reporting_threshold.power",
 			"label": "Power Consumption Reports: Relative Change Threshold",
 			"valueSize": 1,
 			"unit": "%",
@@ -106,12 +97,14 @@
 		},
 		{
 			"#": "101",
-			"label": "Power (W) report interval",
-			"description": "Allowable range: 5-2678400",
+			"$purpose": "reporting_interval.power",
+			"label": "Power (W) Report Interval",
 			"valueSize": 4,
 			"unit": "seconds",
-			"minValue": 0,
-			"maxValue": 2678400,
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [5, 2678400] }
+			],
 			"defaultValue": 600,
 			"options": [
 				{
@@ -122,12 +115,14 @@
 		},
 		{
 			"#": "102",
-			"label": "Energy (kWh) report interval",
-			"description": "Allowable range: 5-2678400",
+			"$purpose": "reporting_interval.energy",
+			"label": "Energy (kWh) Report Interval",
 			"valueSize": 4,
 			"unit": "seconds",
-			"minValue": 0,
-			"maxValue": 2678400,
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [5, 2678400] }
+			],
 			"defaultValue": 3600,
 			"options": [
 				{
@@ -138,12 +133,14 @@
 		},
 		{
 			"#": "103",
-			"label": "Voltage (V) report interval",
-			"description": "Allowable range: 5-2678400",
+			"$purpose": "reporting_interval.voltage",
+			"label": "Voltage (V) Report Interval",
 			"valueSize": 4,
 			"unit": "seconds",
-			"minValue": 0,
-			"maxValue": 2678400,
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [5, 2678400] }
+			],
 			"defaultValue": 0,
 			"options": [
 				{
@@ -154,12 +151,14 @@
 		},
 		{
 			"#": "104",
-			"label": "Current (A) report interval",
-			"description": "Allowable range: 5-2678400",
+			"$purpose": "reporting_interval.current",
+			"label": "Current (A) Report Interval",
 			"valueSize": 4,
 			"unit": "seconds",
-			"minValue": 0,
-			"maxValue": 2678400,
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [5, 2678400] }
+			],
 			"defaultValue": 0,
 			"options": [
 				{

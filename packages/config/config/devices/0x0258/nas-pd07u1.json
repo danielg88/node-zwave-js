@@ -36,7 +36,7 @@
 			"#": "4",
 			"$import": "~/templates/master_template.json#base_enable_disable",
 			"label": "Require Luminance Change for Basic Sets on Motion",
-			"description": "If enabled, a Basic Set will be set if the ambient light is below the level defined in Parameter 16"
+			"description": "If enabled, a Basic Set will be sent if the ambient light is below the level defined in Parameter 16"
 		},
 		{
 			"#": "5",
@@ -45,15 +45,16 @@
 		},
 		{
 			"#": "6",
+			"$purpose": "motion_sensitivity",
 			"label": "Motion Sensor Sensitivity",
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 15,
-			"defaultValue": 2,
-			"unsigned": true
+			"defaultValue": 2
 		},
 		{
 			"#": "7",
+			"$purpose": "calibration.temperature",
 			"label": "Temperature Offset Value",
 			"valueSize": 1,
 			"unit": "0.1 °C/F",
@@ -64,6 +65,7 @@
 		},
 		{
 			"#": "8",
+			"$purpose": "calibration.humidity",
 			"label": "Humidity Offset Value",
 			"valueSize": 1,
 			"unit": "0.1 %",
@@ -74,6 +76,7 @@
 		},
 		{
 			"#": "9",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Change Report Threshold",
 			"valueSize": 1,
 			"unit": "0.1 °C/F",
@@ -83,6 +86,7 @@
 		},
 		{
 			"#": "10",
+			"$purpose": "reporting_threshold.humidity",
 			"label": "Humidity Change Report Threshold",
 			"valueSize": 1,
 			"unit": "0.1 %",
@@ -92,6 +96,7 @@
 		},
 		{
 			"#": "11",
+			"$purpose": "reporting_threshold.brightness",
 			"label": "Luminance Change Report Threshold",
 			"valueSize": 1,
 			"unit": "lux",
@@ -115,6 +120,7 @@
 		},
 		{
 			"#": "13",
+			"$purpose": "motion_retrigger_interval",
 			"label": "Motion Blind Time",
 			"valueSize": 1,
 			"unit": "seconds",
@@ -133,6 +139,7 @@
 		},
 		{
 			"#": "15",
+			"$purpose": "motion_clear_delay",
 			"label": "Motion Clear Time",
 			"valueSize": 2,
 			"unit": "seconds",
@@ -143,8 +150,8 @@
 		{
 			"#": "16",
 			"label": "Luminance Threshold for Basic Sets",
-			"unit": "lux",
 			"valueSize": 2,
+			"unit": "lux",
 			"minValue": 0,
 			"maxValue": 1000,
 			"defaultValue": 50
@@ -152,14 +159,15 @@
 		{
 			"#": "17",
 			"label": "Sensor Report Interval",
-			"unit": "seconds",
 			"valueSize": 2,
+			"unit": "seconds",
 			"minValue": 0,
 			"maxValue": 30000,
 			"defaultValue": 180
 		},
 		{
 			"#": "99",
+			"$purpose": "calibration.brightness",
 			"label": "Light Intensity Offset Value",
 			"description": "See manual for details",
 			"valueSize": 2,

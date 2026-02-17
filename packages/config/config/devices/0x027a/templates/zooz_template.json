@@ -1,8 +1,7 @@
 {
-	// Auto-On/Off-Timers for ZEN3x and ZEN7x
-	"auto_timer_base_0x_3x_7x": {
+	// Auto-On/Off-Timers for ZEN0x, ZEN1x (except ZEN15), ZEN3x and ZEN7x
+	"auto_timer_base_0x_1x_3x_7x_nounit": {
 		"valueSize": 4,
-		"unit": "minutes",
 		"minValue": 0,
 		"maxValue": 65535,
 		"defaultValue": 0,
@@ -14,13 +13,19 @@
 			}
 		]
 	},
-	"auto_off_timer_0x_3x_7x": {
-		"label": "Auto Turn-Off Timer",
-		"$import": "#auto_timer_base_0x_3x_7x"
+	"auto_timer_base_0x_1x_3x_7x": {
+		"$import": "#auto_timer_base_0x_1x_3x_7x_nounit",
+		"unit": "minutes"
 	},
-	"auto_on_timer_0x_3x_7x": {
-		"label": "Auto Turn-On Timer",
-		"$import": "#auto_timer_base_0x_3x_7x"
+	"auto_off_timer_0x_1x_3x_7x": {
+		"$import": "#auto_timer_base_0x_1x_3x_7x",
+		"$purpose": "timer.auto_off",
+		"label": "Auto Turn-Off Timer"
+	},
+	"auto_on_timer_0x_1x_3x_7x": {
+		"$import": "#auto_timer_base_0x_1x_3x_7x",
+		"$purpose": "timer.auto_on",
+		"label": "Auto Turn-On Timer"
 	},
 
 	// Auto-On/Off-Timers for ZEN5x with fixed time unit
@@ -39,12 +44,14 @@
 		]
 	},
 	"auto_off_timer_5x": {
-		"label": "Auto Turn-Off Timer",
-		"$import": "#auto_timer_base_5x"
+		"$import": "#auto_timer_base_5x",
+		"$purpose": "timer.auto_off",
+		"label": "Auto Turn-Off Timer"
 	},
 	"auto_on_timer_5x": {
-		"label": "Auto Turn-On Timer",
-		"$import": "#auto_timer_base_5x"
+		"$import": "#auto_timer_base_5x",
+		"$purpose": "timer.auto_on",
+		"label": "Auto Turn-On Timer"
 	},
 
 	// Auto-On/Off-Timers for ZEN5x with variable time unit and 2-byte value
@@ -64,12 +71,14 @@
 		]
 	},
 	"auto_off_timer_variable_unit_5x_short": {
-		"label": "Auto Turn-Off Timer",
-		"$import": "#auto_timer_variable_unit_base_5x_short"
+		"$import": "#auto_timer_variable_unit_base_5x_short",
+		"$purpose": "timer.auto_off",
+		"label": "Auto Turn-Off Timer"
 	},
 	"auto_on_timer_variable_unit_5x_short": {
-		"label": "Auto Turn-On Timer",
-		"$import": "#auto_timer_variable_unit_base_5x_short"
+		"$import": "#auto_timer_variable_unit_base_5x_short",
+		"$purpose": "timer.auto_on",
+		"label": "Auto Turn-On Timer"
 	},
 
 	// Auto-On/Off-Timers for ZEN5x with variable time unit and 4-byte value
@@ -89,12 +98,14 @@
 		]
 	},
 	"auto_off_timer_variable_unit_5x_long": {
-		"label": "Auto Turn-Off Timer",
-		"$import": "#auto_timer_variable_unit_base_5x_long"
+		"$import": "#auto_timer_variable_unit_base_5x_long",
+		"$purpose": "timer.auto_off",
+		"label": "Auto Turn-Off Timer"
 	},
 	"auto_on_timer_variable_unit_5x_long": {
-		"label": "Auto Turn-On Timer",
-		"$import": "#auto_timer_variable_unit_base_5x_long"
+		"$import": "#auto_timer_variable_unit_base_5x_long",
+		"$purpose": "timer.auto_on",
+		"label": "Auto Turn-On Timer"
 	},
 
 	// Different variants of the auto-timer unit selectors
@@ -145,12 +156,14 @@
 		"unsigned": true
 	},
 	"auto_off_timer_duration": {
-		"label": "Auto Turn-Off Timer Duration",
-		"$import": "#auto_timer_duration_base"
+		"$import": "#auto_timer_duration_base",
+		"$purpose": "timer.auto_off",
+		"label": "Auto Turn-Off Timer Duration"
 	},
 	"auto_on_timer_duration": {
-		"label": "Auto Turn-On Timer Duration",
-		"$import": "#auto_timer_duration_base"
+		"$import": "#auto_timer_duration_base",
+		"$purpose": "timer.auto_on",
+		"label": "Auto Turn-On Timer Duration"
 	},
 
 	"enable_scene_control": {
@@ -189,6 +202,84 @@
 			}
 		]
 	},
+	"led_indicator_color_extended": {
+		"label": "LED Indicator Color",
+		"valueSize": 1,
+		"minValue": 0,
+		"maxValue": 6,
+		"defaultValue": 1,
+		"unsigned": true,
+		"allowManualEntry": false,
+		"options": [
+			{
+				"label": "White",
+				"value": 0
+			},
+			{
+				"label": "Blue",
+				"value": 1
+			},
+			{
+				"label": "Green",
+				"value": 2
+			},
+			{
+				"label": "Red",
+				"value": 3
+			},
+			{
+				"label": "Magenta",
+				"value": 4
+			},
+			{
+				"label": "Yellow",
+				"value": 5
+			},
+			{
+				"label": "Cyan",
+				"value": 6
+			}
+		]
+	},
+	"led_indicator_color_extended_alternate_palette": {
+		"label": "LED Indicator Color",
+		"valueSize": 1,
+		"minValue": 0,
+		"maxValue": 6,
+		"defaultValue": 0,
+		"unsigned": true,
+		"allowManualEntry": false,
+		"options": [
+			{
+				"label": "White",
+				"value": 0
+			},
+			{
+				"label": "Purple",
+				"value": 1
+			},
+			{
+				"label": "Orange",
+				"value": 2
+			},
+			{
+				"label": "Cyan",
+				"value": 3
+			},
+			{
+				"label": "Red",
+				"value": 4
+			},
+			{
+				"label": "Green",
+				"value": 5
+			},
+			{
+				"label": "Blue",
+				"value": 6
+			}
+		]
+	},
 	"led_indicator_brightness": {
 		"label": "LED Indicator Brightness",
 		"valueSize": 1,
@@ -216,6 +307,40 @@
 		"$import": "~/templates/master_template.json#base_enable_disable_inverted",
 		"label": "LED Indicator: Confirm Configuration Change",
 		"description": "Disable this feature when using the LED indicators in automations.",
+		"defaultValue": 0
+	},
+	"led_indicator_multi_color": {
+		"label": "LED Indicator Multi-Color",
+		"description": "Selects the LED indicator color in the opposite switch state when parameter 2 is set to value 0 or 1.",
+		"valueSize": 1,
+		"defaultValue": 0,
+		"allowManualEntry": false,
+		"options": [
+			{
+				"label": "Off",
+				"value": 0
+			},
+			{
+				"label": "White",
+				"value": 1
+			},
+			{
+				"label": "Blue",
+				"value": 2
+			},
+			{
+				"label": "Green",
+				"value": 3
+			},
+			{
+				"label": "Red",
+				"value": 4
+			}
+		]
+	},
+	"led_button_press": {
+		"$import": "~/templates/master_template.json#base_enable_disable_inverted",
+		"label": "LED Indicator: Button Press",
 		"defaultValue": 0
 	},
 	"smart_switch_mode_reporting": {
@@ -319,6 +444,7 @@
 	},
 	"dimmer_ramp_rate": {
 		"$import": "~/templates/master_template.json#base_0-99_nounit",
+		"$purpose": "dimming_duration.manual",
 		"label": "Ramp Rate Off/On (Manual Control)",
 		"unit": "seconds",
 		"options": [
@@ -330,6 +456,7 @@
 	},
 	"dimmer_on_ramp_rate": {
 		"$import": "~/templates/master_template.json#base_0-99_nounit",
+		"$purpose": "dimming_duration_up.manual",
 		"label": "Ramp Rate On (Manual Control)",
 		"unit": "seconds",
 		"defaultValue": 0,
@@ -342,6 +469,7 @@
 	},
 	"dimmer_off_ramp_rate": {
 		"$import": "~/templates/master_template.json#base_0-99_nounit",
+		"$purpose": "dimming_duration_down.manual",
 		"label": "Ramp Rate Off (Manual Control)",
 		"unit": "seconds",
 		"defaultValue": 0,
@@ -354,6 +482,7 @@
 	},
 	"zwave_on_dimmer_ramp_rate": {
 		"$import": "~/templates/master_template.json#base_0-99_nounit",
+		"$purpose": "dimming_duration_up.zwave",
 		"label": "Ramp Rate On (Z-Wave)",
 		"unit": "seconds",
 		"defaultValue": 0,
@@ -366,6 +495,7 @@
 	},
 	"zwave_off_dimmer_ramp_rate": {
 		"$import": "~/templates/master_template.json#base_0-99_nounit",
+		"$purpose": "dimming_duration_down.zwave",
 		"label": "Ramp Rate Off (Z-Wave)",
 		"unit": "seconds",
 		"defaultValue": 0,
@@ -378,6 +508,7 @@
 	},
 	"zwave_on_dimmer_ramp_rate_match_manual": {
 		"$import": "~/templates/master_template.json#base_0-100_nounit",
+		"$purpose": "dimming_duration_up.zwave",
 		"label": "Ramp Rate On (Z-Wave)",
 		"unit": "seconds",
 		"defaultValue": 0,
@@ -392,8 +523,26 @@
 			}
 		]
 	},
+	"zwave_on_dimmer_ramp_rate_match_manual_255": {
+		"$import": "~/templates/master_template.json#base_0-255_nounit",
+		"$purpose": "dimming_duration_up.zwave",
+		"label": "Ramp Rate On (Z-Wave)",
+		"unit": "seconds",
+		"defaultValue": 255,
+		"options": [
+			{
+				"label": "Instant on",
+				"value": 0
+			},
+			{
+				"label": "Match ramp rate for manual control",
+				"value": 255
+			}
+		]
+	},
 	"zwave_off_dimmer_ramp_rate_match_manual": {
 		"$import": "~/templates/master_template.json#base_0-100_nounit",
+		"$purpose": "dimming_duration_down.zwave",
 		"label": "Ramp Rate Off (Z-Wave)",
 		"unit": "seconds",
 		"defaultValue": 0,
@@ -408,13 +557,32 @@
 			}
 		]
 	},
+	"zwave_off_dimmer_ramp_rate_match_manual_255": {
+		"$import": "~/templates/master_template.json#base_0-255_nounit",
+		"$purpose": "dimming_duration_down.zwave",
+		"label": "Ramp Rate Off (Z-Wave)",
+		"unit": "seconds",
+		"defaultValue": 255,
+		"options": [
+			{
+				"label": "Instant off",
+				"value": 0
+			},
+			{
+				"label": "Match ramp rate for manual control",
+				"value": 255
+			}
+		]
+	},
 	"min_brightness": {
 		"$import": "~/templates/master_template.json#base_1-99_nounit",
+		"$purpose": "minimum_brightness",
 		"label": "Minimum Brightness",
 		"unit": "%"
 	},
 	"max_brightness": {
 		"$import": "~/templates/master_template.json#base_1-99_nounit",
+		"$purpose": "maximum_brightness",
 		"label": "Maximum Brightness",
 		"unit": "%",
 		"defaultValue": 99
@@ -516,7 +684,6 @@
 	"custom_brightness": {
 		"label": "Custom Brightness Level",
 		"valueSize": 1,
-		"units": "%",
 		"minValue": 0,
 		"maxValue": 99,
 		"defaultValue": 0,
@@ -527,6 +694,14 @@
 				"value": 0
 			}
 		]
+	},
+	"gamma_factor": {
+		"label": "Gamma Factor",
+		"description": "A higher gamma makes dimming more gradual at low levels, while a lower gamma results in a more linear or abrupt transition (10-50 = 1.0–5.0 gamma).",
+		"valueSize": 1,
+		"minValue": 10,
+		"maxValue": 50,
+		"defaultValue": 10
 	},
 	"local_dimming_speed": {
 		"label": "Local Dimming Speed",
@@ -552,7 +727,6 @@
 		"label": "Night Light Mode",
 		"description": "Set the brightness level the dimmer will turn on to when off and when lower paddle is held down for one second.",
 		"valueSize": 1,
-		"units": "%",
 		"minValue": 0,
 		"maxValue": 99,
 		"defaultValue": 20,
@@ -616,6 +790,114 @@
 			}
 		]
 	},
+	"external_switch_type_0-10": {
+		"$import": "#external_switch_type_0-3",
+		"maxValue": 10,
+		"options": [
+			{
+				"label": "Automatic detection",
+				"value": 0
+			},
+			{
+				"label": "Toggle switch",
+				"value": 1
+			},
+			{
+				"label": "Momentary switch",
+				"value": 2
+			},
+			{
+				"label": "Toggle switch (reversed)",
+				"value": 3
+			},
+			{
+				"label": "Leak alarm (water sensor)",
+				"value": 4
+			},
+			{
+				"label": "Heat alarm",
+				"value": 5
+			},
+			{
+				"label": "Motion alert",
+				"value": 6
+			},
+			{
+				"label": "Open/Close alert (door sensor)",
+				"value": 7
+			},
+			{
+				"label": "CO alarm",
+				"value": 8
+			},
+			{
+				"label": "CO2 alarm",
+				"value": 9
+			},
+			{
+				"label": "On/Off Report Only",
+				"value": 10
+			}
+		]
+	},
+	"external_switch_type_0-12": {
+		"$import": "#external_switch_type_0-3",
+		"maxValue": 12,
+		"options": [
+			{
+				"label": "Automatic detection",
+				"value": 0
+			},
+			{
+				"label": "Toggle switch",
+				"value": 1
+			},
+			{
+				"label": "Momentary switch",
+				"value": 2
+			},
+			{
+				"label": "Toggle switch (reversed)",
+				"value": 3
+			},
+			{
+				"label": "Leak alarm (water sensor)",
+				"value": 4
+			},
+			{
+				"label": "Heat alarm",
+				"value": 5
+			},
+			{
+				"label": "Motion alert",
+				"value": 6
+			},
+			{
+				"label": "Open/Close alert (door sensor)",
+				"value": 7
+			},
+			{
+				"label": "CO alarm",
+				"value": 8
+			},
+			{
+				"label": "CO2 alarm",
+				"value": 9
+			},
+			{
+				"label": "Input type / Report type",
+				"value": 10
+			},
+			{
+				"label": "Garage door mode (momentary)",
+				"value": 11
+			},
+			{
+				"label": "Garage door opener (relay) / door sensor (input)",
+				"value": 12
+			}
+		]
+	},
 	"impulse_duration": {
 		"label": "Impulse Duration",
 		"description": "Expected duration of the impulse in Split 3-Way mode",
@@ -655,6 +937,30 @@
 		"$import": "~/templates/master_template.json#base_enable_disable_inverted",
 		"label": "Local Programming",
 		"description": "Controls programming (eg. including/excluding) device through physical inputs, allowing the according input sequence to be used for scene control instead. Factory reset remains available."
+	},
+	"local_programming_inverted": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Local Programming",
+		"description": "Controls programming (eg. including/excluding) device through physical inputs, allowing the according input sequence to be used for scene control instead. Factory reset remains available.",
+		"defaultValue": 1
+	},
+	"input_trigger": {
+		"label": "Input Trigger",
+		"description": "Choose if you’d like the connected input (wall switch or other type of input) to trigger the load connected to the relay or if you want to use the input reports for monitoring only and separate the output from the input.",
+		"valueSize": 1,
+		"defaultValue": 0,
+		"unsigned": true,
+		"allowManualEntry": false,
+		"options": [
+			{
+				"label": "Enable",
+				"value": 0
+			},
+			{
+				"label": "Disable",
+				"value": 1
+			}
+		]
 	},
 	"local_zwave_control": {
 		"label": "Local/Z-Wave Control",
@@ -737,6 +1043,7 @@
 		]
 	},
 	"motion_sensitivity_1_8": {
+		"$purpose": "motion_sensitivity",
 		"label": "Motion Sensor Sensitivity",
 		"description": "1 = Low sensitivity, 8 = High sensitivity",
 		"valueSize": 1,
@@ -766,6 +1073,7 @@
 		"unsigned": true
 	},
 	"battery_report_threshold": {
+		"$purpose": "reporting_threshold.battery",
 		"label": "Battery Report Threshold",
 		"valueSize": 1,
 		"unit": "%",
@@ -775,6 +1083,7 @@
 		"unsigned": true
 	},
 	"low_battery_alarm_threshold": {
+		"$purpose": "reporting_threshold.low_battery",
 		"label": "Low Battery Alarm Threshold",
 		"valueSize": 1,
 		"unit": "%",
@@ -875,6 +1184,110 @@
 			}
 		]
 	},
+	// zen16 and zen17 relay devices now (Zen16 FW >=2.0, Zen17 FW >= 1.04) share common definition for switch type (and value inversion) and input trigger duration
+	"multi_universal_relay_switch_type": {
+		"valueSize": 1,
+		"defaultValue": 2,
+		"unsigned": true,
+		"allowManualEntry": false,
+		"options": [
+			{
+				"label": "Momentary",
+				"value": 0
+			},
+			{
+				"label": "Toggle (Follow switch)",
+				"value": 1
+			},
+			{
+				"label": "Toggle (Change state on toggle)",
+				"value": 2
+			},
+			{
+				"label": "Garage door (Momentary mode for Z-Wave control)",
+				"value": 3
+			},
+			{
+				"label": "Leak alarm (Water sensor)",
+				"value": 4
+			},
+			{
+				"label": "Heat alarm",
+				"value": 5
+			},
+			{
+				"label": "Motion alert",
+				"value": 6
+			},
+			{
+				"label": "Open/Close alert (Door sensor)",
+				"value": 7
+			},
+			{
+				"label": "CO alarm",
+				"value": 8
+			},
+			{
+				"label": "CO2 alarm",
+				"value": 9
+			},
+			{
+				"label": "On/Off report (Dry contact switch/sensor)",
+				"value": 10
+			},
+			{
+				"label": "Garage door mode (Relay), door sensor (Input)",
+				"value": 11
+			}
+		]
+	},
+	"multi_universal_relay_reverse_reported_value": {
+		"valueSize": 1,
+		"defaultValue": 0,
+		"unsigned": true,
+		"allowManualEntry": false,
+		"options": [
+			{
+				"label": "Values not reversed",
+				"value": 0
+			},
+			{
+				"label": "Leak alarm (Water sensor)",
+				"value": 4
+			},
+			{
+				"label": "Heat alarm",
+				"value": 5
+			},
+			{
+				"label": "Motion alert",
+				"value": 6
+			},
+			{
+				"label": "Open/Close alert (Door sensor)",
+				"value": 7
+			},
+			{
+				"label": "CO alarm",
+				"value": 8
+			},
+			{
+				"label": "CO2 alarm",
+				"value": 9
+			},
+			{
+				"label": "On/Off report (Dry contact switch/sensor)",
+				"value": 10
+			}
+		]
+	},
+	"multi_universal_relay_input_trigger_duration": {
+		"valueSize": 1,
+		"unit": "0.1 seconds",
+		"minValue": 1,
+		"maxValue": 100,
+		"defaultValue": 5
+	},
 	"zen16_manual_control": {
 		"valueSize": 1,
 		"defaultValue": 1,
@@ -911,9 +1324,19 @@
 			}
 		]
 	},
+	"on_off_switch_mode": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "On/Off Switch Mode",
+		"description": "Disables dimming, locks brightness at 100% and sets all ramp rates to instant on/off."
+	},
+	"zen5x_external_switch_multiple_click": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "External Switch: Multiple Click Detection",
+		"defaultValue": 1
+	},
 	"zen5x_metadata": {
-		"inclusion": "1. Initiate inclusion (pairing) in the app (or web interface).\n2. TAP UP 3 TIMES QUICKLY if using traditional Z-Wave inclusion. \nSCAN THE QR CODE / ENTER THE 5-DIGIT PIN if using the new SmartStart method. The SmartStart security PIN is located on the back of the relay, next to the Z-Wave Plus logo.\n3. The LED indicator will blink green to signal communication and turn green for 2 seconds if inclusion is successful or turn red for 2 seconds if the pairing attempt fails",
-		"exclusion": "1. Bring your Z-Wave gateway (hub) close to the relay if possible\n2. Put the Z-Wave hub into exclusion mode (not sure how to do that? ask@getzooz.com) \n3. Click the Z-Wave button on the relay 3 times quickly (the LED indicator will start blinking green)\n4. Your hub will confirm exclusion, the LED indicator on the relay will turn green for 2 seconds, and the device will disappear from your controller's device list",
-		"reset": "If your primary controller is missing or inoperable, you may need to reset the device to factory settings. To reset the relay, click the Z-Wave button twice and hold it for 15 seconds. The LED indicator will flash during the process and turn red for 3 seconds to confirm successful reset."
+		"inclusion": "Tap up 3 times quickly. The LED indicator will blink green. It will turn green for 2 seconds if inclusion is successful or turn red for 2 seconds if the pairing attempt fails.",
+		"exclusion": "Click the Z-Wave button 3 times quickly. The LED indicator will start blinking green. It will turn green for 2 seconds when exclusion is successful.",
+		"reset": "Click the Z-Wave button twice and hold it for 15 seconds. The LED indicator will flash during the process and turn red for 3 seconds to confirm successful reset."
 	}
 }

@@ -9,12 +9,12 @@
 ```ts
 async sendData(
 	manufacturerId: number,
-	data?: Buffer,
+	data?: BytesView,
 ): Promise<void>;
 ```
 
 ### `sendAndReceiveData`
 
 ```ts
-async sendAndReceiveData(manufacturerId: number, data?: Buffer): Promise<{ manufacturerId: number | undefined; data: Buffer; } | undefined>;
+async sendAndReceiveData(manufacturerId: number, data?: BytesView): Promise<{ manufacturerId: number | undefined; data: Bytes; } | undefined>;
 ```

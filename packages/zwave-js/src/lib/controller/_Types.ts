@@ -1,12 +1,14 @@
-import { type DeviceID } from "@zwave-js/config";
-import { type RFRegion } from "@zwave-js/core";
-import { type Expand } from "@zwave-js/shared/safe";
+import type { DeviceID } from "@zwave-js/config";
+import type { RFRegion } from "@zwave-js/core";
+import type { Expand } from "@zwave-js/shared";
 
 export type RebuildRoutesStatus = "pending" | "done" | "failed" | "skipped";
 
 export interface RebuildRoutesOptions {
 	/** Whether the routes of sleeping nodes should be rebuilt too at the end of the process. Default: true */
 	includeSleeping?: boolean;
+	/** Whether nodes with priority return routes should be included, as those will be deleted. Default: false */
+	deletePriorityReturnRoutes?: boolean;
 }
 
 export type SDKVersion =
@@ -21,7 +23,8 @@ export interface FirmwareUpdateFileInfo {
 
 /** The information sent to the firmware update service to identify which updates are available for a device. */
 export type FirmwareUpdateDeviceID = Expand<
-	DeviceID & {
+	// The firmware update service does not support SDK version
+	Omit<DeviceID, "sdkVersion"> & {
 		firmwareVersion: string;
 		rfRegion?: RFRegion;
 	}
@@ -34,6 +37,16 @@ export interface FirmwareUpdateServiceResponse {
 	files: FirmwareUpdateFileInfo[];
 	downgrade: boolean;
 	normalizedVersion: string;
+	region?: string;
+}
+
+/** Response from API v4 bulk request */
+export interface FirmwareUpdateBulkInfo {
+	manufacturerId: string;
+	productType: string;
+	productId: string;
+	firmwareVersion: string;
+	updates: FirmwareUpdateServiceResponse[];
 }
 
 export type FirmwareUpdateInfo = Expand<
@@ -43,6 +56,23 @@ export type FirmwareUpdateInfo = Expand<
 	}
 >;
 
+export function isFirmwareUpdateInfo(
+	info: any,
+): info is FirmwareUpdateInfo {
+	return typeof info === "object"
+		&& info !== null
+		&& typeof info.version === "string"
+		&& typeof info.normalizedVersion === "string"
+		&& typeof info.changelog === "string"
+		&& typeof info.channel === "string"
+		&& typeof info.device === "object"
+		&& info.device !== null
+		&& typeof info.device.manufacturerId === "number"
+		&& typeof info.device.productType === "number"
+		&& typeof info.device.productId === "number"
+		&& typeof info.device.firmwareVersion === "string";
+}
+
 export interface GetFirmwareUpdatesOptions {
 	/** Allows overriding the API key for the firmware update service */
 	apiKey?: string;
@@ -50,31 +80,14 @@ export interface GetFirmwareUpdatesOptions {
 	additionalUserAgentComponents?: Record<string, string>;
 	/** Whether the returned firmware upgrades should include prereleases from the `"beta"` channel. Default: `false`. */
 	includePrereleases?: boolean;
-}
-
-export interface ControllerFirmwareUpdateProgress {
-	/** How many fragments of the firmware update have been transmitted. Together with `totalFragments` this can be used to display progress. */
-	sentFragments: number;
-	/** How many fragments the firmware update consists of. */
-	totalFragments: number;
-	/** The total progress of the firmware update in %, rounded to two digits. */
-	progress: number;
-}
-
-export enum ControllerFirmwareUpdateStatus {
-	// An expected response was not received from the controller in time
-	Error_Timeout = 0,
-	/** The maximum number of retry attempts for a firmware fragments were reached */
-	Error_RetryLimitReached,
-	/** The update was aborted by the bootloader */
-	Error_Aborted,
-	/** This controller does not support firmware updates */
-	Error_NotSupported,
-
-	OK = 0xff,
-}
-
-export interface ControllerFirmwareUpdateResult {
-	success: boolean;
-	status: ControllerFirmwareUpdateStatus;
+	/**
+	 * Can be used to specify the RF region if the Z-Wave controller
+	 * does not support querying this information.
+	 *
+	 * **WARNING:** Specifying the wrong region may result in bricking the device!
+	 *
+	 * For this reason, the specified value is only used as a fallback
+	 * if the RF region of the controller is not already known.
+	 */
+	rfRegion?: RFRegion;
 }

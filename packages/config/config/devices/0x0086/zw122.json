@@ -108,7 +108,7 @@
 		},
 		{
 			"#": "39",
-			"$import": "templates/aeotec_template.json#low_battery_threshold",
+			"$import": "templates/aeotec_template.json#reporting_threshold.low_battery",
 			"defaultValue": 20
 		},
 		{
@@ -157,7 +157,6 @@
 			"label": "Tilt Sensor State",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"readOnly": true,
 			"allowManualEntry": false,
 			"options": [
@@ -213,7 +212,6 @@
 			"description": "Report is sent to Association Group 3",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -236,7 +234,6 @@
 			"description": "Report is sent to Association Group 4",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -280,7 +277,6 @@
 			"description": "For non-multichannel devices - Configuration CC will report to the Water Leak Status parameters",
 			"valueSize": 1,
 			"defaultValue": 1,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -288,11 +284,11 @@
 					"value": 0
 				},
 				{
-					"label": "Notification CC (Association Group 1)",
+					"label": "Notification CC (Association group 1)",
 					"value": 1
 				},
 				{
-					"label": "Configuration CC (Association Group 2)",
+					"label": "Configuration CC (Association group 2)",
 					"value": 2
 				},
 				{
@@ -344,7 +340,6 @@
 			"label": "Automatic Secondary Report Type",
 			"valueSize": 1,
 			"defaultValue": 3,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -373,6 +368,7 @@
 		},
 		{
 			"#": "201[0xff00]",
+			"$purpose": "calibration.temperature",
 			"label": "Temperature Calibration",
 			"valueSize": 2,
 			"minValue": -128,
@@ -395,9 +391,9 @@
 		}
 	],
 	"metadata": {
-		"inclusion": "Turn the primary controller of Z-Wave network into inclusion mode, short press the product’s Action Button that you can find on the product",
-		"exclusion": "Turn the primary controller of Z-Wave network into exclusion mode, short press the product’s Action Button that you can find on the product",
-		"reset": "Press and hold the Action Button that you can find on the product for 20 seconds and then release. This procedure should only be used when the primary controller is inoperable",
+		"inclusion": "Short press the Action Button on the product.",
+		"exclusion": "Short press the Action Button on the product.",
+		"reset": "Press and hold the Action Button on the product for 20 seconds and then release.",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=MarketCertificationFiles/2407/Aeon%20Labs%20Water%20Sensor%206%20manual.pdf"
 	}
 }

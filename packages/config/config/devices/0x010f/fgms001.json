@@ -67,24 +67,37 @@
 	},
 	"associations": {
 		"1": {
-			"label": "Motion Sensor Status",
-			"maxNodes": 16
-		},
-		"2": {
-			"label": "Tamper Alarm",
-			"maxNodes": 16,
-			"isLifeline": true
-		},
-		"3": {
-			"label": "Controller Updates",
+			"label": "Lifeline",
+			"description": "Reports the device status and allows for assigning single device only (main controller by default).",
 			"maxNodes": 1,
 			"isLifeline": true
+		},
+		"2": {
+			"label": "Motion",
+			"description": "Sends motion detection and alarm cancellation frames to the associated devices.",
+			"maxNodes": 5
+		},
+		"3": {
+			"label": "Tamper",
+			"description": "Sends tamper alarm and alarm cancellation frames to the associated devices.",
+			"maxNodes": 5
+		},
+		"4": {
+			"label": "Motion BC",
+			"description": "Sends motion detection and alarm cancellation frames to the associated devices. Provides backward compatibility with controllers not supporting Z-Wave+ protocol.",
+			"maxNodes": 5
+		},
+		"5": {
+			"label": "Tamper BC",
+			"description": "Sends tamper alarm and alarm cancellation frames to the associated devices. Provides backward compatibility with controllers not supporting Z-Wave+ protocol.",
+			"maxNodes": 5
 		}
 	},
 	"paramInformation": [
 		{
 			"#": "1",
 			"$if": "firmwareVersion <= 3.1",
+			"$purpose": "motion_sensitivity.inverted",
 			"label": "Motion Sensor Sensitivity",
 			"description": "The lower the value, the more sensitive the PIR sensor.",
 			"valueSize": 1,
@@ -96,6 +109,7 @@
 		{
 			"#": "1",
 			"$if": "firmwareVersion >= 3.2",
+			"$purpose": "motion_sensitivity.inverted",
 			"label": "Motion Sensor Sensitivity",
 			"description": "The lower the value, the more sensitive the PIR sensor.",
 			"valueSize": 2,
@@ -106,6 +120,7 @@
 		{
 			"#": "2",
 			"$if": "firmwareVersion <= 3.1",
+			"$purpose": "motion_retrigger_interval",
 			"label": "After Motion Blind Time",
 			"description": "Period of time through which the PIR sensor is \"blind\".",
 			"valueSize": 1,
@@ -116,6 +131,7 @@
 		{
 			"#": "2",
 			"$if": "firmwareVersion >= 3.2",
+			"$purpose": "motion_retrigger_interval",
 			"label": "After Motion Blind Time",
 			"description": "Period of time through which the PIR sensor won't detect motion after detecting motion.",
 			"valueSize": 1,
@@ -179,6 +195,7 @@
 		{
 			"#": "6",
 			"$if": "firmwareVersion <= 3.1",
+			"$purpose": "motion_clear_delay",
 			"label": "Motion Alarm Cancellation Delay",
 			"description": "Period of time after which Motion alarm will be cancelled.",
 			"valueSize": 2,
@@ -191,6 +208,7 @@
 		{
 			"#": "6",
 			"$if": "firmwareVersion >= 3.2",
+			"$purpose": "motion_clear_delay",
 			"label": "Motion Alarm Cancellation Delay",
 			"description": "Amount of time the alarm will be canceled after.",
 			"valueSize": 2,
@@ -247,22 +265,22 @@
 		{
 			"#": "12",
 			"$if": "firmwareVersion <= 3.1",
-			"label": "BASIC Command Class Configuration",
+			"label": "Basic Command Class Configuration",
 			"description": "Determines the command frames sent to 1st association group.",
 			"valueSize": 1,
 			"defaultValue": 0,
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "BASIC ON and BASIC OFF",
+					"label": "On and off",
 					"value": 0
 				},
 				{
-					"label": "Only the BASIC ON",
+					"label": "Only on",
 					"value": 1
 				},
 				{
-					"label": "Only the BASIC OFF",
+					"label": "Only off",
 					"value": 2
 				}
 			]
@@ -270,22 +288,22 @@
 		{
 			"#": "12",
 			"$if": "firmwareVersion >= 3.2",
-			"label": "BASIC Command Class Configuration",
+			"label": "Basic Command Class Configuration",
 			"description": "Determines the command frames sent to 2nd association group.",
 			"valueSize": 1,
 			"defaultValue": 0,
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "BASIC ON and BASIC OFF",
+					"label": "Basic on and basic off",
 					"value": 0
 				},
 				{
-					"label": "Only the BASIC ON",
+					"label": "Only the basic on",
 					"value": 1
 				},
 				{
-					"label": "Only the BASIC OFF",
+					"label": "Only the basic off",
 					"value": 2
 				}
 			]
@@ -406,23 +424,22 @@
 			"description": "The parameter determines the behaviour of tamper and how it reports.",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "Tamper Report/No Cancellation Report",
+					"label": "Tamper report/no cancellation report",
 					"value": 0
 				},
 				{
-					"label": "Tamper and Cancellation Report",
+					"label": "Tamper and cancellation report",
 					"value": 1
 				},
 				{
-					"label": "Tamper/No cancellation plus Orientation in space",
+					"label": "Tamper/No cancellation plus orientation in space",
 					"value": 2
 				},
 				{
-					"label": "Tamper/Cancellation plus Orientation in space",
+					"label": "Tamper/Cancellation plus orientation in space",
 					"value": 3
 				},
 				{
@@ -441,7 +458,7 @@
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "Only tamper (default)",
+					"label": "Only tamper",
 					"value": 0
 				},
 				{
@@ -480,7 +497,6 @@
 			"description": "Alarm frame will or will not be sent in broadcast mode.",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -534,6 +550,7 @@
 		{
 			"#": "40",
 			"$if": "firmwareVersion <= 3.1",
+			"$purpose": "reporting_threshold.brightness",
 			"label": "Illumination Report Threshold",
 			"description": "Change in level of light intensity resulting in illumination report.",
 			"valueSize": 2,
@@ -546,6 +563,7 @@
 		{
 			"#": "40",
 			"$if": "firmwareVersion >= 3.2",
+			"$purpose": "reporting_threshold.brightness",
 			"label": "Illuminance Report Threshold",
 			"description": "Minimum change in light intensity level resulting in illumination report.",
 			"valueSize": 2,
@@ -557,6 +575,7 @@
 		{
 			"#": "42",
 			"$if": "firmwareVersion <= 3.1",
+			"$purpose": "reporting_interval.brightness",
 			"label": "Illumination Report Interval",
 			"description": "Time interval between consecutive illumination reports.",
 			"valueSize": 2,
@@ -569,6 +588,7 @@
 		{
 			"#": "42",
 			"$if": "firmwareVersion >= 3.2",
+			"$purpose": "reporting_interval.brightness",
 			"label": "Illuminance Report Interval",
 			"description": "Time interval between consecutive illumination reports (sent even when there is no change).",
 			"valueSize": 2,
@@ -580,6 +600,7 @@
 		{
 			"#": "60",
 			"$if": "firmwareVersion <= 3.1",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Report Threshold",
 			"description": "Change in level of temperature resulting in temperature report.",
 			"valueSize": 1,
@@ -592,6 +613,7 @@
 		{
 			"#": "60",
 			"$if": "firmwareVersion >= 3.2",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Report Threshold",
 			"description": "The change in temperature resulting in temperature report.",
 			"valueSize": 2,
@@ -624,6 +646,7 @@
 		{
 			"#": "64",
 			"$if": "firmwareVersion <= 3.1",
+			"$purpose": "reporting_interval.temperature",
 			"label": "Temperature Report Interval",
 			"description": "How often temperature reports will be sent to the main controller.",
 			"valueSize": 2,
@@ -636,6 +659,7 @@
 		{
 			"#": "64",
 			"$if": "firmwareVersion >= 3.2",
+			"$purpose": "reporting_interval.temperature",
 			"label": "Temperature Report Interval",
 			"description": "Time interval between consecutive temperature reports (sent even when there is no change).",
 			"valueSize": 2,
@@ -646,6 +670,7 @@
 		},
 		{
 			"#": "66",
+			"$purpose": "calibration.temperature",
 			"label": "Temperature Offset",
 			"description": "The value to be added to the actual measured temperature.",
 			"valueSize": 2,
@@ -660,7 +685,6 @@
 			"description": "How the light behaves after motion has been detected.",
 			"valueSize": 1,
 			"defaultValue": 10,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -704,71 +728,71 @@
 					"value": 9
 				},
 				{
-					"label": "Depends on the temperature (blink again when motion is detected)",
+					"label": "Depends on the temperature (Blink again when motion is detected)",
 					"value": 10
 				},
 				{
-					"label": "Flashlight mode (motion extends the flashlight)",
+					"label": "Flashlight mode (Motion extends the flashlight)",
 					"value": 11
 				},
 				{
-					"label": "White (blink again when motion is detected)",
+					"label": "White (Blink again when motion is detected)",
 					"value": 12
 				},
 				{
-					"label": "Red (blink again when motion is detected)",
+					"label": "Red (Blink again when motion is detected)",
 					"value": 13
 				},
 				{
-					"label": "Green (blink again when motion is detected)",
+					"label": "Green (Blink again when motion is detected)",
 					"value": 14
 				},
 				{
-					"label": "Blue (blink again when motion is detected)",
+					"label": "Blue (Blink again when motion is detected)",
 					"value": 15
 				},
 				{
-					"label": "Yellow (blink again when motion is detected)",
+					"label": "Yellow (Blink again when motion is detected)",
 					"value": 16
 				},
 				{
-					"label": "Cyan (blink again when motion is detected)",
+					"label": "Cyan (Blink again when motion is detected)",
 					"value": 17
 				},
 				{
-					"label": "Magenta (blink again when motion is detected)",
+					"label": "Magenta (Blink again when motion is detected)",
 					"value": 18
 				},
 				{
-					"label": "LED colour depends on the temperature (blink twice again when motion is detected)",
+					"label": "LED colour depends on the temperature (Blink twice again when motion is detected)",
 					"value": 19
 				},
 				{
-					"label": "White (blink twice again when motion is detected)",
+					"label": "White (Blink twice again when motion is detected)",
 					"value": 20
 				},
 				{
-					"label": "Red (blink twice again when motion is detected)",
+					"label": "Red (Blink twice again when motion is detected)",
 					"value": 21
 				},
 				{
-					"label": "Green (blink twice again when motion is detected)",
+					"label": "Green (Blink twice again when motion is detected)",
 					"value": 22
 				},
 				{
-					"label": "Blue (blink twice again when motion is detected)",
+					"label": "Blue (Blink twice again when motion is detected)",
 					"value": 23
 				},
 				{
-					"label": "Yellow (blink twice again when motion is detected)",
+					"label": "Yellow (Blink twice again when motion is detected)",
 					"value": 24
 				},
 				{
-					"label": "Cyan (blink twice again when motion is detected)",
+					"label": "Cyan (Blink twice again when motion is detected)",
 					"value": 25
 				},
 				{
-					"label": "Magenta (blink twice again when motion is detected)",
+					"label": "Magenta (Blink twice again when motion is detected)",
 					"value": 26
 				}
 			]
@@ -778,10 +802,10 @@
 			"label": "LED Brightness",
 			"description": "Brightness of the LED when it's on.",
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 0,
 			"maxValue": 100,
-			"defaultValue": 50,
-			"unit": "%"
+			"defaultValue": 50
 		},
 		{
 			"#": "82",
@@ -832,7 +856,7 @@
 		{
 			"#": "86",
 			"$if": "firmwareVersion <= 3.1",
-			"label": "Low Temperature Threshold For Blue",
+			"label": "Low Temperature Threshold for Blue",
 			"description": "This parameter is relevant only when parameter 80 has been properly configured.",
 			"valueSize": 1,
 			"minValue": 0,
@@ -842,18 +866,18 @@
 		{
 			"#": "86",
 			"$if": "firmwareVersion >= 3.2",
-			"label": "Low Temperature Threshold For Blue",
+			"label": "Low Temperature Threshold for Blue",
 			"description": "When the temperature is below this, the light is blue.",
 			"valueSize": 2,
+			"unit": "°C",
 			"minValue": 0,
 			"maxValue": 255,
-			"defaultValue": 18,
-			"unit": "°C"
+			"defaultValue": 18
 		},
 		{
 			"#": "87",
 			"$if": "firmwareVersion <= 3.1",
-			"label": "High Temperature Threshold For Red",
+			"label": "High Temperature Threshold for Red",
 			"description": "This parameter is relevant only when parameter 80 has been properly configured.",
 			"valueSize": 1,
 			"minValue": 0,
@@ -863,13 +887,13 @@
 		{
 			"#": "87",
 			"$if": "firmwareVersion >= 3.2",
-			"label": "High Temperature Threshold For Red",
+			"label": "High Temperature Threshold for Red",
 			"description": "When the temperature is above this, the light is red.",
 			"valueSize": 2,
+			"unit": "°C",
 			"minValue": 0,
 			"maxValue": 255,
-			"defaultValue": 28,
-			"unit": "°C"
+			"defaultValue": 28
 		},
 		{
 			"#": "89",
@@ -878,7 +902,6 @@
 			"description": "Indicating mode resembles a police car (white, red and blue).",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{

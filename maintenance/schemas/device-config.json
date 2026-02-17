@@ -1,5 +1,5 @@
 {
-	"$schema": "http://json-schema.org/schema#",
+	"$schema": "https://json-schema.org/draft-07/schema",
 	"type": "object",
 	"properties": {
 		"$import": { "$ref": "#/definitions/import" },
@@ -80,6 +80,7 @@
 		},
 		"endpoints": { "$ref": "#/definitions/endpoints" },
 		"associations": { "$ref": "#/definitions/associations" },
+		"scenes": { "$ref": "#/definitions/scenes" },
 		"paramInformation": { "$ref": "#/definitions/paramInformation" },
 		"proprietary": {
 			"type": "object",
@@ -99,6 +100,7 @@
 		"metadata": {
 			"type": "object",
 			"properties": {
+				"$import": { "$ref": "#/definitions/import" },
 				"wakeup": {
 					"$ref": "#/definitions/conditionalString",
 					"description": "How to wake up the device manually"
@@ -233,6 +235,9 @@
 						"associations": {
 							"$ref": "#/definitions/associations"
 						},
+						"scenes": {
+							"$ref": "#/definitions/scenes"
+						},
 						"paramInformation": {
 							"$ref": "#/definitions/paramInformation"
 						}
@@ -279,6 +284,40 @@
 					"anyOf": [
 						{
 							"required": ["label", "maxNodes"]
+						},
+						{
+							"required": ["$import"]
+						}
+					],
+					"additionalProperties": false
+				}
+			},
+			"additionalProperties": false
+		},
+		"scenes": {
+			"type": "object",
+			"description": "Define custom labels and descriptions for Central Scenes.",
+			"properties": {
+				"$import": { "$ref": "#/definitions/import" }
+			},
+			"patternProperties": {
+				"^\\d+$": {
+					"type": "object",
+					"properties": {
+						"$import": { "$ref": "#/definitions/import" },
+						"$if": { "$ref": "#/definitions/condition" },
+						"label": {
+							"type": "string",
+							"description": "Custom label for this scene"
+						},
+						"description": {
+							"type": "string",
+							"description": "Optional description for this scene"
+						}
+					},
+					"anyOf": [
+						{
+							"required": ["label"]
 						},
 						{
 							"required": ["$import"]
@@ -384,6 +423,10 @@
 					"type": "number",
 					"description": "The factory default value of this parameter."
 				},
+				"recommendedValue": {
+					"type": "number",
+					"description": "An optional recommended value for this parameter that may provide better device performance or behavior than the factory default."
+				},
 				"readOnly": {
 					"const": true,
 					"description": "Whether this parameter can only be read"
@@ -395,6 +438,49 @@
 				"allowManualEntry": {
 					"const": false,
 					"description": "Whether this parameter accepts any value between minValue and maxValue. If false, minValue and maxValue are optional, but options must be used to specify the allowed values."
+				},
+				"destructive": {
+					"type": "boolean",
+					"description": "Whether this parameter is destructive and should require confirmation before setting"
+				},
+				"allowed": {
+					"type": "array",
+					"description": "Defines the allowed values for this parameter as a combination of single values and ranges. Cannot be used together with minValue/maxValue or allowManualEntry: false.",
+					"minItems": 1,
+					"items": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"value": {
+										"type": "number",
+										"description": "A single allowed value"
+									}
+								},
+								"required": ["value"],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"range": {
+										"type": "array",
+										"description": "A range of allowed values [from, to]",
+										"items": { "type": "number" },
+										"minItems": 2,
+										"maxItems": 2
+									},
+									"step": {
+										"type": "number",
+										"description": "Optional step size within the range (default: 1)",
+										"minimum": 1
+									}
+								},
+								"required": ["range"],
+								"additionalProperties": false
+							}
+						]
+					}
 				},
 				"options": {
 					"type": "array",
@@ -427,6 +513,61 @@
 						],
 						"additionalProperties": false
 					}
+				},
+				"hidden": {
+					"type": "boolean",
+					"description": "Whether this parameter should be hidden in UIs and outputs"
+				},
+				"$purpose": {
+					"type": "string",
+					"description": "Describes the purpose of this parameter. See docs/config-files/parameter-purpose.md for details.",
+					"enum": [
+						"state_after_power_failure",
+						"timer.auto_off",
+						"timer.auto_on",
+						"ramp_rate",
+						"ramp_rate.manual",
+						"ramp_rate.zwave",
+						"dimming_duration",
+						"dimming_duration.manual",
+						"dimming_duration.zwave",
+						"dimming_duration_up",
+						"dimming_duration_up.manual",
+						"dimming_duration_up.zwave",
+						"dimming_duration_down",
+						"dimming_duration_down.manual",
+						"dimming_duration_down.zwave",
+						"minimum_brightness",
+						"maximum_brightness",
+						"orientation",
+						"orientation.momentary",
+						"motion_sensitivity",
+						"motion_sensitivity.inverted",
+						"motion_clear_delay",
+						"motion_retrigger_interval",
+						"calibration.temperature",
+						"calibration.humidity",
+						"calibration.brightness",
+						"overload_protection",
+						"overload_protection.threshold",
+						"reporting_threshold.power",
+						"reporting_threshold.energy",
+						"reporting_threshold.temperature",
+						"reporting_threshold.humidity",
+						"reporting_threshold.brightness",
+						"reporting_threshold.battery",
+						"reporting_threshold.low_battery",
+						"reporting_threshold.current",
+						"reporting_threshold.voltage",
+						"reporting_interval.power",
+						"reporting_interval.energy",
+						"reporting_interval.temperature",
+						"reporting_interval.humidity",
+						"reporting_interval.brightness",
+						"reporting_interval.battery",
+						"reporting_interval.current",
+						"reporting_interval.voltage"
+					]
 				}
 			},
 			"additionalProperties": false,
@@ -564,8 +705,13 @@
 				"disableAutoRefresh": {
 					"const": true
 				},
-				"disableBasicMapping": {
-					"const": true
+				"disableCallbackFunctionTypeCheck": {
+					"type": "array",
+					"items": {
+						"type": "integer",
+						"minimum": 1
+					},
+					"minItems": 1
 				},
 				"disableStrictEntryControlDataValidation": {
 					"const": true
@@ -573,7 +719,7 @@
 				"disableStrictMeasurementValidation": {
 					"const": true
 				},
-				"enableBasicSetMapping": {
+				"encodeCCsUsingTargetVersion": {
 					"const": true
 				},
 				"forceNotificationIdleReset": {
@@ -587,6 +733,21 @@
 				"manualValueRefreshDelayMs": {
 					"type": "number",
 					"minimum": 0
+				},
+				"mapBasicReport": {
+					"oneOf": [
+						{
+							"const": false
+						},
+						{
+							"type": "string",
+							"enum": ["auto", "Binary Sensor"]
+						}
+					]
+				},
+				"mapBasicSet": {
+					"type": "string",
+					"enum": ["event", "report", "auto", "Binary Sensor"]
 				},
 				"mapRootReportsToEndpoint": {
 					"type": "number",
@@ -687,13 +848,21 @@
 				"skipConfigurationInfoQuery": {
 					"const": true
 				},
-				"treatBasicSetAsEvent": {
-					"const": true
-				},
 				"treatMultilevelSwitchSetAsEvent": {
 					"const": true
 				},
+				"treatSetAsReport": {
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
 				"treatDestinationEndpointAsSource": {
+					"const": true
+				},
+				"useUTCInTimeParametersCC": {
 					"const": true
 				}
 			},
@@ -705,6 +874,7 @@
 				"$if": {
 					"$ref": "#/definitions/condition"
 				},
+				"$import": { "$ref": "#/definitions/import" },
 				"level": {
 					"type": "string",
 					"enum": ["info", "warning", "error"]
@@ -715,7 +885,14 @@
 				}
 			},
 			"additionalProperties": false,
-			"required": ["level", "text"]
+			"anyOf": [
+				{
+					"required": ["level", "text"]
+				},
+				{
+					"required": ["$import"]
+				}
+			]
 		}
 	}
 }

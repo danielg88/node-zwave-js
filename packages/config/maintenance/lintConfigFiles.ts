@@ -1,56 +1,45 @@
+import { configDir } from "#config_dir";
 import {
 	getBitMaskWidth,
 	getIntegerLimits,
 	getLegalRangeForBitMask,
 	getMinimumShiftForBitMask,
 } from "@zwave-js/core";
+import { fs } from "@zwave-js/core/bindings/fs/node";
 import { reportProblem } from "@zwave-js/maintenance";
-import { formatId, getErrorMessage, num2hex } from "@zwave-js/shared";
+import {
+	enumFilesRecursive,
+	formatId,
+	getErrorMessage,
+	num2hex,
+} from "@zwave-js/shared";
 import { distinct } from "alcalzone-shared/arrays";
 import { wait } from "alcalzone-shared/async";
 import { isArray, isObject } from "alcalzone-shared/typeguards";
-import { green, red, white } from "ansi-colors";
+import c from "ansi-colors";
+import esMain from "es-main";
 import levenshtein from "js-levenshtein";
 import type { RulesLogic } from "json-logic-js";
-import * as path from "path";
-import type { ConditionalParamInfoMap, ParamInfoMap } from "../src";
-import { ConfigManager } from "../src/ConfigManager";
-import { parseLogic } from "../src/Logic";
+import * as path from "node:path";
+import { ConfigManager } from "../src/ConfigManager.js";
+import { parseLogic } from "../src/Logic.js";
 import {
 	ConditionalDeviceConfig,
 	type DeviceConfig,
-} from "../src/devices/DeviceConfig";
-import type { DeviceID } from "../src/devices/shared";
-import {
-	configDir,
-	getDeviceEntryPredicate,
-	versionInRange,
-} from "../src/utils";
+} from "../src/devices/DeviceConfig.js";
+import type {
+	ConditionalParamInfoMap,
+	ParamInfoMap,
+	ParamInformation,
+} from "../src/devices/ParamInformation.js";
+import type { DeviceID } from "../src/devices/shared.js";
+import { getDeviceEntryPredicate, versionInRange } from "../src/utils.js";
 
 const configManager = new ConfigManager();
-
-async function lintNotifications(): Promise<void> {
-	await configManager.loadNotifications();
-	// TODO: Validate that all contents are semantically correct
-}
 
 async function lintManufacturers(): Promise<void> {
 	await configManager.loadManufacturers();
 	// TODO: Validate that the file is semantically correct
-}
-
-async function lintIndicators(): Promise<void> {
-	await configManager.loadIndicators();
-	const properties = configManager.indicatorProperties;
-
-	if (!(properties.get(1)?.label === "Multilevel")) {
-		throw new Error(
-			`The indicator property Multilevel (0x01) is required!`,
-		);
-	}
-	if (!(properties.get(2)?.label === "Binary")) {
-		throw new Error(`The indicator property Binary (0x02) is required!`);
-	}
 }
 
 function getAllConditions(
@@ -220,10 +209,6 @@ interface LintDevicesContext extends LintDevicesContextConditional {
 
 async function lintDevices(): Promise<void> {
 	process.env.NODE_ENV = "test";
-	await configManager.loadDeviceIndex();
-	const index = configManager.getIndex()!;
-	// Device config files are lazy-loaded, so we need to parse them all
-	const uniqueFiles = distinct(index.map((e) => e.filename)).sort();
 
 	const errors = new Map<string, string[]>();
 	function addError(
@@ -273,14 +258,51 @@ async function lintDevices(): Promise<void> {
 		warnings.get(filename)!.push(errorPrefix + warning);
 	}
 
+	const rootDir = path.join(configDir, "devices");
+
+	const forbiddenFiles = await enumFilesRecursive(
+		fs,
+		rootDir,
+		(filename) => !filename.endsWith(".json"),
+	);
+	for (const file of forbiddenFiles) {
+		addError(
+			path.relative(rootDir, file),
+			`Invalid extension for device config file. Expected ".json", got "${
+				path.extname(file)
+			}"`,
+		);
+	}
+
+	const filesWithWhitespace = await enumFilesRecursive(
+		fs,
+		rootDir,
+		(filename) => {
+			const basename = path.basename(filename);
+			// Check for whitespace in filename
+			return /\s/.test(basename);
+		},
+	);
+	for (const file of filesWithWhitespace) {
+		addError(
+			path.relative(rootDir, file),
+			`Invalid filename: Must not contain whitespace.`,
+		);
+	}
+
+	await configManager.loadDeviceIndex();
+	const index = configManager.getIndex()!;
+	// Device config files are lazy-loaded, so we need to parse them all
+	const uniqueFiles = distinct(index.map((e) => e.filename)).toSorted();
+
 	for (const file of uniqueFiles) {
-		const rootDir = path.join(configDir, "devices");
 		const filePath = path.join(rootDir, file);
 
 		// Try parsing the file
 		let conditionalConfig: ConditionalDeviceConfig;
 		try {
 			conditionalConfig = await ConditionalDeviceConfig.from(
+				fs,
 				filePath,
 				true,
 				{
@@ -639,6 +661,54 @@ If this is intended, consider marking one of the config files as preferred or sp
 	}
 }
 
+function validateAllowedValuesDefinition(
+	allowedDefs: ParamInformation["allowed"],
+	parameter: number,
+	valueBitMask: number | undefined,
+	file: string,
+	addError: (file: string, error: string, variant?: DeviceID) => void,
+	variant?: DeviceID,
+): void {
+	for (const def of allowedDefs) {
+		if ("value" in def) continue;
+
+		// Range validation
+		const { from, to, step = 1 } = def;
+
+		if (step <= 0) {
+			addError(
+				file,
+				`${
+					paramNoToString(parameter, valueBitMask)
+				}: step must be positive (got ${step})`,
+				variant,
+			);
+			continue;
+		}
+
+		if (from > to) {
+			addError(
+				file,
+				`${
+					paramNoToString(parameter, valueBitMask)
+				}: range 'from' (${from}) must be <= 'to' (${to})`,
+				variant,
+			);
+			continue;
+		}
+
+		if ((to - from) % step !== 0) {
+			addError(
+				file,
+				`${
+					paramNoToString(parameter, valueBitMask)
+				}: (to - from) must be evenly divisible by step. Range: ${from}-${to}, step: ${step}`,
+				variant,
+			);
+		}
+	}
+}
+
 function lintUnconditionalParamInformation(
 	paramInformation: ParamInfoMap,
 	{ file, variant, addError, addWarning }: LintDevicesContext,
@@ -883,9 +953,9 @@ description: ${description}`,
 									parameter,
 									valueBitMask,
 								)
-							} is invalid: min/maxValue is incompatible with valueSize ${value.valueSize} (min = ${limits.min}, max = ${limits.max}).
+							} is invalid: Value range ${value.minValue}...${value.maxValue} is incompatible with valueSize ${value.valueSize} (min = ${limits.min}, max = ${limits.max}).
 Consider converting this parameter to unsigned using ${
-								white(
+								c.white(
 									`"unsigned": true`,
 								)
 							}!`,
@@ -944,6 +1014,25 @@ Consider converting this parameter to unsigned using ${
 					}
 				}
 			}
+		}
+	}
+
+	// Validate the allowed field definitions if present
+	for (
+		const [
+			{ parameter, valueBitMask },
+			value,
+		] of paramInformation.entries()
+	) {
+		if (value.allowed) {
+			validateAllowedValuesDefinition(
+				value.allowed,
+				parameter,
+				valueBitMask,
+				file,
+				addError,
+				variant,
+			);
 		}
 	}
 
@@ -1266,36 +1355,15 @@ function lintConditionalParamInformation(
 	}
 }
 
-async function lintNamedScales(): Promise<void> {
-	await configManager.loadNamedScales();
-	const definitions = configManager.namedScales;
-
-	if (!definitions.has("temperature")) {
-		throw new Error(`Named scale "temperature" is missing!`);
-	}
-}
-
-async function lintSensorTypes(): Promise<void> {
-	// The named scales must be loaded here so the parsing can work
-	await configManager.loadNamedScales();
-
-	await configManager.loadSensorTypes();
-	// TODO: Validate that all contents are semantically correct
-}
-
 export async function lintConfigFiles(): Promise<void> {
 	// Set NODE_ENV to test in order to trigger stricter checks
 	process.env.NODE_ENV = "test";
 	try {
 		await lintManufacturers();
 		await lintDevices();
-		await lintNotifications();
-		await lintNamedScales();
-		await lintSensorTypes();
-		await lintIndicators();
 
 		console.log();
-		console.log(green("The config files are valid!"));
+		console.log(c.green("The config files are valid!"));
 		console.log();
 		console.log(" ");
 	} catch (e: any) {
@@ -1305,9 +1373,9 @@ export async function lintConfigFiles(): Promise<void> {
 				lines.shift();
 			}
 			const message = lines.join("\n");
-			console.log(red(message));
+			console.log(c.red(message));
 		} else {
-			console.log(red(e.message));
+			console.log(c.red(e.message));
 		}
 		console.log();
 
@@ -1317,4 +1385,4 @@ export async function lintConfigFiles(): Promise<void> {
 	}
 }
 
-if (require.main === module) void lintConfigFiles();
+if (esMain(import.meta)) void lintConfigFiles();

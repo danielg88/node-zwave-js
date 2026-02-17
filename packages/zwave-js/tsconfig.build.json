@@ -1,14 +1,11 @@
-// tsconfig for building - only applies to the src directory
+// tsconfig for building
 {
 	"extends": "./tsconfig.json",
 	"compilerOptions": {
 		"rootDir": "src",
-		"outDir": "build",
-		"typeRoots": [
-			"src/lib/@types",
-			"node_modules/@types",
-			"../../node_modules/@types"
-		]
+		"outDir": "build/esm",
+		// Do not use the @@dev export for compiling
+		"customConditions": []
 	},
 	"references": [
 		{
@@ -37,11 +34,8 @@
 		},
 		{
 			"path": "../maintenance/tsconfig.build.json"
-		},
-		{
-			"path": "../transformers/tsconfig.build.json"
 		}
 	],
 	"include": ["src/**/*.ts"],
-	"exclude": ["src/lib/test", "src/**/*.test.ts", "src/**/*.test.ava.ts"]
+	"exclude": ["**/*.test.ts"]
 }

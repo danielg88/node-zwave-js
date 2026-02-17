@@ -24,6 +24,7 @@ zwave-js.tgz
 # ZWave cache
 */cache
 packages/*/cache
+/test/config
 
 # Temporary (import) config files
 .tmp
@@ -33,6 +34,7 @@ packages/*/cache
 
 # Compiled source files
 **/build
+**/src_gen
 **/*.tsbuildinfo
 *.map
 

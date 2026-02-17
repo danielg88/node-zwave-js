@@ -16,16 +16,14 @@
 	"paramInformation": [
 		{
 			"#": "2",
+			"$import": "~/templates/master_template.json#basic_set_value",
 			"label": "Basic Set Level",
-			"description": "BASIC command value sent when turning on lights. Allowable range: 0-99, 255",
-			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 255,
-			"defaultValue": 255,
-			"unsigned": true
+			"description": "BASIC command value sent when turning on lights.",
+			"defaultValue": 255
 		},
 		{
 			"#": "3",
+			"$purpose": "motion_sensitivity",
 			"label": "PIR Sensitivity",
 			"valueSize": 1,
 			"minValue": 0,
@@ -77,37 +75,15 @@
 		},
 		{
 			"#": "5[0x10]",
-			"label": "Illumination Report on Trigger",
-			"valueSize": 1,
-			"defaultValue": 0,
-			"allowManualEntry": false,
-			"options": [
-				{
-					"label": "Disable",
-					"value": 1
-				},
-				{
-					"label": "Enable",
-					"value": 0
-				}
-			]
+			"$import": "~/templates/master_template.json#base_enable_disable_inverted",
+			"label": "Illumination Report On Trigger",
+			"defaultValue": 0
 		},
 		{
 			"#": "5[0x20]",
-			"label": "Temperature Report on Trigger",
-			"valueSize": 1,
-			"defaultValue": 0,
-			"allowManualEntry": false,
-			"options": [
-				{
-					"label": "Disable",
-					"value": 1
-				},
-				{
-					"label": "Enable",
-					"value": 0
-				}
-			]
+			"$import": "~/templates/master_template.json#base_enable_disable_inverted",
+			"label": "Temperature Report On Trigger",
+			"defaultValue": 0
 		},
 		{
 			"#": "6",
@@ -128,37 +104,14 @@
 		},
 		{
 			"#": "7[0x02]",
-			"label": "Send Motion Off Report",
-			"valueSize": 1,
-			"defaultValue": 0,
-			"allowManualEntry": false,
-			"options": [
-				{
-					"label": "Disable",
-					"value": 0
-				},
-				{
-					"label": "Enable",
-					"value": 1
-				}
-			]
+			"$import": "~/templates/master_template.json#base_enable_disable",
+			"label": "Send Motion Off Report"
 		},
 		{
 			"#": "7[0x04]",
+			"$import": "~/templates/master_template.json#base_enable_disable",
 			"label": "PIR Super Sensitivity Mode",
-			"valueSize": 1,
-			"defaultValue": 1,
-			"allowManualEntry": false,
-			"options": [
-				{
-					"label": "Disable",
-					"value": 0
-				},
-				{
-					"label": "Enable",
-					"value": 1
-				}
-			]
+			"defaultValue": 1
 		},
 		{
 			"#": "7[0x10]",
@@ -179,40 +132,18 @@
 		},
 		{
 			"#": "7[0x20]",
+			"$import": "~/templates/master_template.json#base_enable_disable_inverted",
 			"label": "Multi Command Encapsulated Auto Reports",
-			"valueSize": 1,
-			"defaultValue": 0,
-			"allowManualEntry": false,
-			"options": [
-				{
-					"label": "Disable",
-					"value": 1
-				},
-				{
-					"label": "Enable",
-					"value": 0
-				}
-			]
+			"defaultValue": 0
 		},
 		{
 			"#": "7[0x40]",
-			"label": "Report Battery State When Triggered",
-			"valueSize": 1,
-			"defaultValue": 1,
-			"allowManualEntry": false,
-			"options": [
-				{
-					"label": "Disable",
-					"value": 1
-				},
-				{
-					"label": "Enable",
-					"value": 0
-				}
-			]
+			"$import": "~/templates/master_template.json#base_enable_disable_inverted",
+			"label": "Report Battery State When Triggered"
 		},
 		{
 			"#": "8",
+			"$purpose": "motion_retrigger_interval",
 			"label": "PIR Re-Detect Interval Time",
 			"description": "Time period to wait until reporting motion detected again.",
 			"valueSize": 1,
@@ -240,6 +171,7 @@
 		},
 		{
 			"#": "12",
+			"$purpose": "reporting_interval.brightness",
 			"label": "Auto Report Illumination Time",
 			"description": "The interval time for auto reporting the illumination state",
 			"valueSize": 1,
@@ -249,6 +181,7 @@
 		},
 		{
 			"#": "13",
+			"$purpose": "reporting_interval.temperature",
 			"label": "Auto Report Temperature Time",
 			"description": "The interval time for auto reporting the temperature.",
 			"valueSize": 1,
@@ -258,10 +191,10 @@
 		},
 		{
 			"#": "20",
-			"label": "Auto Report Tick interval",
+			"label": "Auto Report Tick Interval",
 			"description": "The interval time for auto report each tick.",
-			"unit": "minutes",
 			"valueSize": 1,
+			"unit": "minutes",
 			"minValue": 0,
 			"maxValue": 255,
 			"defaultValue": 30,
@@ -269,28 +202,30 @@
 		},
 		{
 			"#": "21",
-			"label": "Temperature differential report.",
+			"$purpose": "reporting_threshold.temperature",
+			"label": "Temperature Differential Report",
 			"description": "The temperature differential to report. Not applicable to TSP01.",
-			"unit": "Fahrenheit",
 			"valueSize": 1,
+			"unit": "Fahrenheit",
 			"minValue": 0,
 			"maxValue": 127,
 			"defaultValue": 1
 		},
 		{
 			"#": "22",
-			"label": "Illumination differential report.",
+			"$purpose": "reporting_threshold.brightness",
+			"label": "Illumination Differential Report",
 			"description": "The illumination differential to report. Not applicable to TSP01.",
-			"unit": "percentage",
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 0,
 			"maxValue": 127,
 			"defaultValue": 1
 		}
 	],
 	"metadata": {
-		"inclusion": "Turn the primary controller of Z-Wave network into inclusion mode, triple click tamper switch within 1.5 seconds",
-		"exclusion": "Turn the primary controller of Z-Wave network into exclusion mode, triple click tamper switch within 1.5 seconds",
-		"reset": "Pressing tamper key four times within 1.5 seconds and do not release the tamper key in the 4th  pressed, and the LED will light on. After 3 seconds the LED will turn off, after that within 2 seconds, release the tamper key. If successful, the LED will light on one second. Otherwise, the LED will flash once. IDs are excluded and all settings will reset to factory default."
+		"inclusion": "Press the tamper switch three times within 1.5 seconds.",
+		"exclusion": "Press the tamper switch three times within 1.5 seconds.",
+		"reset": "1. Press and hold the tamper key four times within 1.5 seconds, keeping it held on the 4th press\n2. Wait for the LED to light up for 3 seconds, then turn off\n3. Release the tamper key within 2 seconds after the LED turns off"
 	}
 }

@@ -29,13 +29,13 @@
 	"paramInformation": [
 		{
 			"#": "1",
+			"$purpose": "motion_retrigger_interval",
 			"label": "Motion Retrigger Timeout",
 			"valueSize": 2,
 			"unit": "seconds",
 			"minValue": 10,
 			"maxValue": 3600,
 			"defaultValue": 240,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -50,7 +50,6 @@
 			"minValue": 0,
 			"maxValue": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Restart timeout with each motion event",
@@ -64,13 +63,13 @@
 		},
 		{
 			"#": "3",
+			"$purpose": "motion_clear_delay",
 			"label": "Motion Reset Timeout",
 			"valueSize": 2,
 			"unit": "seconds",
 			"minValue": 0,
 			"maxValue": 3600,
 			"defaultValue": 10,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable motion clear report",
@@ -80,23 +79,23 @@
 		},
 		{
 			"#": "4",
+			"$purpose": "reporting_threshold.low_battery",
 			"label": "Low Battery Threshold",
 			"valueSize": 1,
 			"unit": "%",
 			"minValue": 10,
 			"maxValue": 50,
-			"defaultValue": 10,
-			"unsigned": true
+			"defaultValue": 10
 		},
 		{
 			"#": "5",
+			"$purpose": "reporting_interval.battery",
 			"label": "Battery Reporting Interval",
 			"valueSize": 1,
 			"unit": "minutes",
 			"minValue": 0,
 			"maxValue": 120,
 			"defaultValue": 12,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -106,13 +105,13 @@
 		},
 		{
 			"#": "6",
+			"$purpose": "reporting_threshold.brightness",
 			"label": "Luminance Change Threshold",
 			"valueSize": 1,
 			"unit": "lux",
 			"minValue": 0,
 			"maxValue": 60,
 			"defaultValue": 50,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -122,23 +121,23 @@
 		},
 		{
 			"#": "7",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Change Threshold",
 			"valueSize": 1,
 			"unit": "0.1 °C/°F",
 			"minValue": 0,
 			"maxValue": 80,
-			"defaultValue": 10,
-			"unsigned": true
+			"defaultValue": 10
 		},
 		{
 			"#": "8",
+			"$purpose": "reporting_interval.temperature",
 			"label": "Temperature Reporting Interval",
 			"valueSize": 1,
 			"unit": "30 minutes",
 			"minValue": 0,
 			"maxValue": 120,
 			"defaultValue": 6,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -155,7 +154,6 @@
 			"label": "Night Light Duration",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -184,7 +182,6 @@
 			"label": "Walk Test Mode Duration",
 			"valueSize": 1,
 			"defaultValue": 2,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -207,7 +204,7 @@
 		}
 	],
 	"metadata": {
-		"inclusion": "Power up the LUX Z-Wave sensor by inserting the batteries (or fit the batteries in the correct polarity).\nYou may need to refer to your Z-Wave controller’s instructions for adding devices.\n1. Put your primary Z-Wave gateway into inclusion mode, the gateway should confirm that it is waiting to add a new device,\n2. Press the Z-Wave Action button on your LUX Z-Wave sensor for 1 second.\n3. The LED on the LUX Z-Wave sensor will blink Red rapidly, followed by a solid Green LED for 1 second for successful inclusion, or a solid red LED for 1 second for a failed inclusion",
+		"inclusion": "Power up the LUX Z-Wave sensor by inserting the batteries (or fit the batteries in the correct polarity).\nYou may need to refer to your Z-Wave controller's instructions for adding devices.\n1. Put your primary Z-Wave gateway into inclusion mode, the gateway should confirm that it is waiting to add a new device,\n2. Press the Z-Wave Action button on your LUX Z-Wave sensor for 1 second.\n3. The LED on the LUX Z-Wave sensor will blink Red rapidly, followed by a solid Green LED for 1 second for successful inclusion, or a solid red LED for 1 second for a failed inclusion",
 		"exclusion": "1. Put your primary Z-Wave gateway into exclude mode, the gateway should confirm that it is waiting to remove a device,\n2. Press the Z-Wave Action button on your LUX Z-Wave sensor for 1 second.\n3. The LED on the LUX Z-Wave sensor will display a solid Green LED for 1 second after successful exclusion",
 		"reset": "To reset all LUX Z-Wave sensor settings to factory default, press and hold the Z-Wave Action button for 20 seconds and release. This will remove any previous Z- Wave network inclusion credentials and reset any user set parameters.",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=product_documents/4158/890-493_LUX_ZWave_Manual_Rev1.0_Draft9.pdf"

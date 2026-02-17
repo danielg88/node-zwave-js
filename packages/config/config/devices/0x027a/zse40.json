@@ -13,7 +13,7 @@
 	"manufacturerId": "0x027a",
 	"label": [
 		{
-			"$if": "firmwareVersion === 32.32 || firmwareVersion >= 1.10 && firmwareVersion < 16.9",
+			"$if": "firmwareVersion >= 32.32 || firmwareVersion >= 1.10 && firmwareVersion < 16.9",
 			"value": "ZSE40 700"
 		},
 		// Fallback for non-700 series
@@ -50,27 +50,30 @@
 		},
 		{
 			"#": "2",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Reporting Threshold",
-			"unit": "0.1 °",
 			"valueSize": 1,
+			"unit": "0.1 °",
 			"minValue": 0,
 			"maxValue": 50,
 			"defaultValue": 10
 		},
 		{
 			"#": "3",
+			"$purpose": "reporting_threshold.humidity",
 			"label": "Humidity Reporting Threshold",
-			"unit": "%",
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 1,
 			"maxValue": 50,
 			"defaultValue": 10
 		},
 		{
 			"#": "4",
+			"$purpose": "reporting_threshold.brightness",
 			"label": "Brightness Reporting Threshold",
-			"unit": "%",
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 1,
 			"maxValue": 50,
 			"defaultValue": 10
@@ -80,7 +83,8 @@
 			// Initial release of HW version 1.0
 			"$if": "firmwareVersion >= 16.9 && firmwareVersion < 17.9",
 			"$import": "~/templates/master_template.json#base_1-255_nounit",
-			"label": "Re-trigger Interval",
+			"$purpose": "motion_retrigger_interval",
+			"label": "Re-Trigger Interval",
 			"unit": "minutes",
 			"defaultValue": 3
 		},
@@ -88,20 +92,21 @@
 			"#": "5",
 			// Update 17.9 changed the unit to seconds
 			"$if": "firmwareVersion >= 17.9 && firmwareVersion < 24.16",
-			"label": "Re-trigger Interval",
-			"unit": "seconds",
+			"$purpose": "motion_retrigger_interval",
+			"label": "Re-Trigger Interval",
 			"valueSize": 1,
+			"unit": "seconds",
 			"minValue": 15,
 			"maxValue": 60,
-			"defaultValue": 15,
-			"unsigned": true
+			"defaultValue": 15
 		},
 		{
 			"#": "5",
+			"$purpose": "motion_retrigger_interval",
 			// Update 24.16 changed the range to 15-255, this also applies to HW version 1.0
-			"label": "Re-trigger Interval",
-			"unit": "seconds",
+			"label": "Re-Trigger Interval",
 			"valueSize": 1,
+			"unit": "seconds",
 			"minValue": 15,
 			"maxValue": 255,
 			"defaultValue": 15,
@@ -111,6 +116,7 @@
 			"#": "6",
 			// HW version 1.0, first release has default value 3
 			"$if": "firmwareVersion >= 16.9 && firmwareVersion < 17.9",
+			"$purpose": "motion_sensitivity",
 			"label": "Motion Sensor Sensitivity",
 			"description": "Adjust sensitivity of the motion sensor.",
 			"valueSize": 1,
@@ -118,31 +124,31 @@
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "highest",
+					"label": "Highest",
 					"value": 1
 				},
 				{
-					"label": "higher",
+					"label": "Higher",
 					"value": 2
 				},
 				{
-					"label": "high",
+					"label": "High",
 					"value": 3
 				},
 				{
-					"label": "normal",
+					"label": "Normal",
 					"value": 4
 				},
 				{
-					"label": "low",
+					"label": "Low",
 					"value": 5
 				},
 				{
-					"label": "lower",
+					"label": "Lower",
 					"value": 6
 				},
 				{
-					"label": "lowest",
+					"label": "Lowest",
 					"value": 7
 				}
 			]
@@ -151,6 +157,7 @@
 			"#": "6",
 			// All other releases have default value 4
 			"$if": "firmwareVersion < 16.9 || firmwareVersion >= 17.9",
+			"$purpose": "motion_sensitivity",
 			"label": "Motion Sensor Sensitivity",
 			"description": "Adjust sensitivity of the motion sensor.",
 			"valueSize": 1,
@@ -158,31 +165,31 @@
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "highest",
+					"label": "Highest",
 					"value": 1
 				},
 				{
-					"label": "higher",
+					"label": "Higher",
 					"value": 2
 				},
 				{
-					"label": "high",
+					"label": "High",
 					"value": 3
 				},
 				{
-					"label": "normal",
+					"label": "Normal",
 					"value": 4
 				},
 				{
-					"label": "low",
+					"label": "Low",
 					"value": 5
 				},
 				{
-					"label": "lower",
+					"label": "Lower",
 					"value": 6
 				},
 				{
-					"label": "lowest",
+					"label": "Lowest",
 					"value": 7
 				}
 			]
@@ -201,11 +208,11 @@
 					"value": 1
 				},
 				{
-					"label": "Flashing with Temperature and Motion",
+					"label": "Flashing with temperature and motion",
 					"value": 2
 				},
 				{
-					"label": "Flashing with Motion",
+					"label": "Flashing with motion",
 					"value": 3
 				}
 			]
@@ -223,15 +230,15 @@
 					"value": 1
 				},
 				{
-					"label": "Pulsing Temperature, Flashing Motion",
+					"label": "Pulsing temperature, flashing motion",
 					"value": 2
 				},
 				{
-					"label": "Flashing Temperature and Motion",
+					"label": "Flashing temperature and motion",
 					"value": 3
 				},
 				{
-					"label": "No Temperature, Flashing Motion",
+					"label": "No temperature, flashing motion",
 					"value": 4
 				}
 			]
@@ -248,6 +255,7 @@
 			"#": "9",
 			// Added with the switch to the new firmware versioning scheme
 			"$if": "firmwareVersion >= 1.10 && firmwareVersion < 16.9",
+			"$purpose": "calibration.temperature",
 			"label": "Temperature Offset",
 			"description": "Set the reporting offset on your temperature sensor. 0=-10, 100=0, 200=+10",
 			"valueSize": 1,
@@ -261,6 +269,7 @@
 			"#": "10",
 			// Added with the switch to the new firmware versioning scheme
 			"$if": "firmwareVersion >= 1.10 && firmwareVersion < 16.9",
+			"$purpose": "calibration.humidity",
 			"label": "Humidity Offset",
 			"description": "Set the reporting offset on your humidity sensor. 0=-10%, 100=0%, 200=+10%",
 			"valueSize": 1,
@@ -272,9 +281,9 @@
 		}
 	],
 	"metadata": {
-		"inclusion": "Initiate inclusion (pairing) in the app (or web interface).\nClick the Z-Wave button with a paperclip twice. The LED indicator will start flashing",
-		"exclusion": "Initiate exclusion in the app (or web interface).\nClick the Z-Wave button with a paperclip twice. The LED indicator will start flashing",
-		"reset": "If your primary controller is missing or\ninoperable, you may need to reset the\ndevice to factory settings. To complete\nthe reset process manually, remove the\nback cover to trigger tamper switch.\nPress and release the Z-Wave button\nusing a paperclip 10 TIMES quickly\n(within 10 seconds)",
+		"inclusion": "Click the Z-Wave button with a paperclip twice. The LED indicator will start flashing.",
+		"exclusion": "Click the Z-Wave button with a paperclip twice. The LED indicator will start flashing.",
+		"reset": "1. Remove the back cover to trigger tamper switch\n2. Press and release the Z-Wave button using a paperclip 10 times quickly (within 10 seconds)",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=product_documents/4307/zooz-zse40-700-manual-online.pdf"
 	}
 }

@@ -1,4 +1,4 @@
-import type { ICommandClass } from "@zwave-js/core";
+import type { CommandClass } from "@zwave-js/cc";
 
 /**
  * Is used to simulate communication between a {@link MockController} and a {@link MockNode}.
@@ -15,7 +15,7 @@ export interface MockZWaveRequestFrame {
 	/** Whether an ACK is requested from the destination */
 	ackRequested: boolean;
 	/** The Command Class contained in the frame */
-	payload: ICommandClass;
+	payload: CommandClass;
 }
 
 export interface LazyMockZWaveRequestFrame {
@@ -25,7 +25,7 @@ export interface LazyMockZWaveRequestFrame {
 	/** Whether an ACK is requested from the destination */
 	ackRequested: boolean;
 	/** The Command Class contained in the frame */
-	payload: ICommandClass | (() => ICommandClass);
+	payload: CommandClass | (() => Promise<CommandClass>);
 }
 
 export interface MockZWaveAckFrame {
@@ -43,9 +43,13 @@ export enum MockZWaveFrameType {
 	ACK,
 }
 
+export type CreateMockZWaveRequestFrameOptions = Partial<
+	Omit<MockZWaveRequestFrame, "direction" | "payload">
+>;
+
 export function createMockZWaveRequestFrame(
-	payload: ICommandClass | (() => ICommandClass),
-	options: Partial<Omit<MockZWaveRequestFrame, "direction" | "payload">> = {},
+	payload: CommandClass | (() => Promise<CommandClass>),
+	options: CreateMockZWaveRequestFrameOptions = {},
 ): LazyMockZWaveRequestFrame {
 	const { repeaters = [], ackRequested = true } = options;
 	return {
@@ -68,13 +72,13 @@ export function createMockZWaveAckFrame(
 	};
 }
 
-export function unlazyMockZWaveFrame(
+export async function unlazyMockZWaveFrame(
 	frame: LazyMockZWaveFrame,
-): MockZWaveFrame {
+): Promise<MockZWaveFrame> {
 	if (frame.type === MockZWaveFrameType.ACK) return frame;
 	let payload = frame.payload;
 	if (typeof payload === "function") {
-		payload = payload();
+		payload = await payload();
 	}
 	return {
 		...frame,

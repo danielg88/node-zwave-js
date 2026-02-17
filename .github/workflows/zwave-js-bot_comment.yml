@@ -3,11 +3,14 @@ name: 'Z-Wave Bot: React to comments'
 on:
   issue_comment:
     types: [created] # edited, deleted
+  discussion_comment:
+    types: [created] # edited, deleted
 
 jobs:
   # Publish a PR build when an authorized person comments "@zwave-js-bot pack this"
   publish-pr:
     if: |
+      github.event_name == 'issue_comment' &&
       contains(github.event.issue.html_url, '/pull/') &&
       contains(github.event.comment.body, '@zwave-js-bot pack this') &&
       (github.event.comment.user.login == 'AlCalzone')
@@ -15,10 +18,18 @@ jobs:
     runs-on: [ubuntu-latest]
     strategy:
       matrix:
-        node-version: [18] # This should be LTS
+        node-version: [22] # This should be LTS
 
     steps:
-    - uses: actions/github-script@v6
+    # Checkout master branch first to get trusted bot scripts for security checks
+    - name: Checkout master branch (trusted)
+      uses: actions/checkout@v6
+      with:
+        path: trusted
+
+    - name: Check PR information
+      id: pr-info
+      uses: actions/github-script@v8
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         script: |
@@ -40,6 +51,41 @@ jobs:
             process.exit(1);
           }
 
+          // Security check: Ensure no commits were pushed or force-pushed after the approval comment
+          // IMPORTANT: Load from trusted master checkout, not the PR code
+          const { wasPRModifiedAfterComment } = require(`${process.env.GITHUB_WORKSPACE}/trusted/.github/bot-scripts/utils.cjs`);
+          let wasModified;
+          try {
+            wasModified = await wasPRModifiedAfterComment(
+              github,
+              options.owner,
+              options.repo,
+              context.payload.issue.number,
+              context.payload.comment.id,
+            );
+          } catch (e) {
+            console.error(e);
+            await github.rest.issues.createComment({
+              ...options,
+              issue_number: context.payload.issue.number,
+              body: `❌ I tried my best, but something went wrong.`,
+            });
+            process.exit(1);
+          }
+
+          if (wasModified) {
+            await github.rest.issues.createComment({
+              ...options,
+              issue_number: context.payload.issue.number,
+              body: `😥 This PR was updated after your comment. Please review the new changes and comment again to publish.`,
+            });
+            process.exit(1);
+          }
+
+          // From now on, only work with the SHA at comment time
+          const pinnedSha = pull.merge_commit_sha;
+          core.setOutput('merge_commit_sha', pinnedSha);
+
           await github.rest.issues.createComment({
             ...options,
             issue_number: context.issue.number,
@@ -49,37 +95,40 @@ jobs:
           })
 
     - name: Checkout merged code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v6
       with:
         token: ${{secrets.BOT_TOKEN}}
         fetch-depth: 0 # We need the history for versioning with yarn
-        ref: 'refs/pull/${{ github.event.issue.number }}/merge'
+        ref: ${{ steps.pr-info.outputs.merge_commit_sha }}
 
     - name: Switch to a branch
       run: git switch -c temp
 
-    - name: Use Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v3
+    - name: Prepare environment
+      uses: ./.github/actions/prepare-env
       with:
         node-version: ${{ matrix.node-version }}
-        cache: 'yarn'
+        githubToken: ${{ secrets.GITHUB_TOKEN }}
 
-    - name: Install dependencies
-      run: yarn install --immutable
-
-    - name: Let the bot do its thing
-      uses: ./.github/actions/zwave-js-bot
+    - name: Publish PR build to npm
+      uses: actions/github-script@v8
+      env:
+        NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        MERGE_COMMIT_SHA: ${{ steps.pr-info.outputs.merge_commit_sha }}
       with:
-        githubToken: ${{ secrets.BOT_TOKEN }}
-        npmToken: ${{ secrets.NPM_TOKEN }}
-        task: publish-pr
-        pr: ${{ github.event.issue.number }}
+        github-token: ${{ secrets.BOT_TOKEN }}
+        result-encoding: string
+        script: |
+          // Use trusted scripts from master, not from the PR
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/trusted/.github/bot-scripts/index.cjs`);
+          return bot.packPr({github, context});
 
 
   # #########################################################################
   # Fix lint errors when an authorized person posts "@zwave-js-bot fix lint"
   fix-lint:
     if: |
+      github.event_name == 'issue_comment' &&
       contains(github.event.issue.html_url, '/pull/') &&
       contains(github.event.comment.body, '@zwave-js-bot fix lint') &&
       (github.event.comment.user.login != 'zwave-js-bot' && github.event.comment.user.login != 'zwave-js-assistant[bot]')
@@ -87,32 +136,32 @@ jobs:
     runs-on: [ubuntu-latest]
     strategy:
       matrix:
-        node-version: [18] # This should be LTS
+        node-version: [22] # This should be LTS
 
     steps:
     - name: Checkout master branch
-      uses: actions/checkout@v3
+      uses: actions/checkout@v6
       with:
         path: trusted
 
     - name: Check user's permissions to do this
       id: check-permissions
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         result-encoding: string
         script: |
-          const bot = require(`${process.env.GITHUB_WORKSPACE}/trusted/.github/bot-scripts/index.js`);
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/trusted/.github/bot-scripts/index.cjs`);
           return bot.checkAuthorized({github, context});
 
     # These steps only run if the check was successful
     - name: Retrieve PR information
       if: steps.check-permissions.outputs.result == 'true'
       id: pr-info
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       with:
         script: |
-          const bot = require(`${process.env.GITHUB_WORKSPACE}/trusted/.github/bot-scripts/index.js`);
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/trusted/.github/bot-scripts/index.cjs`);
           const result = await bot.getFixLintInfo({github, context});
           console.dir(result);
           return result || {pending: true};
@@ -133,7 +182,7 @@ jobs:
       if: |
         steps.check-permissions.outputs.result == 'true' &&
         !fromJSON(steps.pr-info.outputs.result).pending
-      uses: actions/checkout@v3
+      uses: actions/checkout@v6
       with:
         token: ${{secrets.BOT_TOKEN}}
         repository: ${{ fromJSON(steps.pr-info.outputs.result).repoName }}
@@ -170,14 +219,14 @@ jobs:
 
     - name: Give feedback
       if: steps.check-permissions.outputs.result == 'true'
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       env:
         FEEDBACK: ${{ steps.fix.outputs.result }}
         PENDING: ${{ fromJSON(steps.pr-info.outputs.result).pending }}
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         script: |
-          const bot = require(`${process.env.GITHUB_WORKSPACE}/trusted/.github/bot-scripts/index.js`);
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/trusted/.github/bot-scripts/index.cjs`);
           return bot.fixLintFeedback({github, context});
 
 
@@ -186,6 +235,7 @@ jobs:
   # Rebase PR onto its target branch when an authorized person posts "@zwave-js-bot rebase"
   rebase:
     if: |
+      github.event_name == 'issue_comment' &&
       contains(github.event.issue.html_url, '/pull/') &&
       contains(github.event.comment.body, '@zwave-js-bot rebase') &&
       (github.event.comment.user.login != 'zwave-js-bot' && github.event.comment.user.login != 'zwave-js-assistant[bot]')
@@ -193,26 +243,26 @@ jobs:
     runs-on: [ubuntu-latest]
     strategy:
       matrix:
-        node-version: [18] # This should be LTS
+        node-version: [22] # This should be LTS
 
     steps:
     - name: Checkout master branch
-      uses: actions/checkout@v3
+      uses: actions/checkout@v6
  
     - name: Check user's permissions to do this
       id: check-permissions
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         result-encoding: string
         script: |
-          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.js`);
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
           return bot.checkAuthorized({github, context});
 
     # These steps only run if the check was successful
     - name: Retrieve PR information
       if: steps.check-permissions.outputs.result == 'true'
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       id: get-pr
       with:
         script: |
@@ -237,7 +287,7 @@ jobs:
 
     - name: Checkout pull request
       if: steps.check-permissions.outputs.result == 'true'
-      uses: actions/checkout@v3
+      uses: actions/checkout@v6
       with:
         token: ${{secrets.BOT_TOKEN}}
         repository: ${{ fromJSON(steps.get-pr.outputs.result).head.repo.full_name }}
@@ -269,13 +319,13 @@ jobs:
 
     - name: Give feedback
       if: steps.check-permissions.outputs.result == 'true'
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       env:
         FEEDBACK: ${{ steps.fix.outputs.result }}
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         script: |
-          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.js`);
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
           return bot.rebaseFeedback({github, context});
 
   # No longer needed
@@ -290,20 +340,20 @@ jobs:
   #   runs-on: [ubuntu-latest]
   #   strategy:
   #     matrix:
-  #       node-version: [18] # This should be LTS
+  #       node-version: [22] # This should be LTS
 
   #   steps:
   #   - name: Checkout master branch
-  #     uses: actions/checkout@v3
+  #     uses: actions/checkout@v6
  
   #   - name: Check permissions and necessity
   #     id: check-permissions
-  #     uses: actions/github-script@v6
+  #     uses: actions/github-script@v8
   #     with:
   #       github-token: ${{secrets.BOT_TOKEN}}
   #       result-encoding: string
   #       script: |
-  #         const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.js`);
+  #         const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
   #         return (
   #           (await bot.checkAuthorized({github, context})) &&
   #           (await bot.renameCommitCheck({github, context}))
@@ -312,11 +362,11 @@ jobs:
   #   # These steps only run if the check was successful
   #   - name: Retrieve PR information
   #     if: steps.check-permissions.outputs.result == 'true'
-  #     uses: actions/github-script@v6
+  #     uses: actions/github-script@v8
   #     id: get-pr
   #     with:
   #       script: |
-  #         const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.js`);
+  #         const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
   #         return bot.renameCommitGetPRInfo({github, context});
 
   #   - name: Save our CI scripts
@@ -327,7 +377,7 @@ jobs:
 
   #   - name: Checkout pull request
   #     if: steps.check-permissions.outputs.result == 'true'
-  #     uses: actions/checkout@v3
+  #     uses: actions/checkout@v6
   #     with:
   #       fetch-depth: 0 # Fetch the history, or this action will break everything!
   #       token: ${{secrets.BOT_TOKEN}}
@@ -360,19 +410,20 @@ jobs:
 
   #   - name: Give feedback
   #     if: steps.check-permissions.outputs.result == 'true'
-  #     uses: actions/github-script@v6
+  #     uses: actions/github-script@v8
   #     env:
   #       FEEDBACK: ${{ steps.fix.outputs.result }}
   #     with:
   #       github-token: ${{secrets.BOT_TOKEN}}
   #       script: |
-  #         const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.js`);
+  #         const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
   #         return bot.renameCommitFeedback({github, context});
 
   # #########################################################################
   # Imports a config file when an authorized person posts "@zwave-js-bot import config <device-id> from <source>"
   import-config:
     if: |
+      github.event_name == 'issue_comment' &&
       contains(github.event.issue.html_url, '/issues/') &&
       contains(github.event.comment.body, '@zwave-js-bot import config') &&
       (github.event.comment.user.login != 'zwave-js-bot' && github.event.comment.user.login != 'zwave-js-assistant[bot]')
@@ -380,33 +431,29 @@ jobs:
     runs-on: [ubuntu-latest]
     strategy:
       matrix:
-        node-version: [18] # This should be LTS
+        node-version: [22] # This should be LTS
 
     steps:
     - name: Checkout master branch
-      uses: actions/checkout@v3
+      uses: actions/checkout@v6
  
     - name: Check user's permissions to do this
       id: check-permissions
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         result-encoding: string
         script: |
-          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.js`);
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
           return bot.checkAuthorized({github, context});
 
     # These steps only run if the check was successful
-    - name: Use Node.js ${{ matrix.node-version }}
+    - name: Prepare environment
       if: steps.check-permissions.outputs.result == 'true'
-      uses: actions/setup-node@v3
+      uses: ./.github/actions/prepare-env
       with:
         node-version: ${{ matrix.node-version }}
-        cache: 'yarn'
-
-    - name: Install dependencies
-      if: steps.check-permissions.outputs.result == 'true'
-      run: yarn install --immutable
+        githubToken: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Compile TypeScript code
       if: steps.check-permissions.outputs.result == 'true'
@@ -416,7 +463,7 @@ jobs:
     - name: Get config file ID
       if: steps.check-permissions.outputs.result == 'true'
       id: config-id
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         script: |
@@ -461,7 +508,7 @@ jobs:
 
     - name: Create PR
       if: steps.check-permissions.outputs.result == 'true'
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       env:
         RESULT: ${{ steps.import.outputs.result }}
         branchname: ${{ steps.import.outputs.branchname }}
@@ -469,7 +516,7 @@ jobs:
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         script: |
-          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.js`);
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
           return bot.importConfigCreatePR({github, context});
 
 
@@ -477,10 +524,11 @@ jobs:
   # Adds a compat flag to an existing file when an authorized person posts
   # @zwave-js-bot add compat flag to <deviceId>
   # ```
-  # enableBasicSetMapping: true
+  # mapBasicSet: "auto"
   # ```
   add-compat-flag:
     if: |
+      github.event_name == 'issue_comment' &&
       contains(github.event.issue.html_url, '/issues/') &&
       contains(github.event.comment.body, '@zwave-js-bot add compat flag') &&
       (github.event.comment.user.login != 'zwave-js-bot' && github.event.comment.user.login != 'zwave-js-assistant[bot]')
@@ -488,33 +536,29 @@ jobs:
     runs-on: [ubuntu-latest]
     strategy:
       matrix:
-        node-version: [18] # This should be LTS
+        node-version: [22] # This should be LTS
 
     steps:
     - name: Checkout master branch
-      uses: actions/checkout@v3
+      uses: actions/checkout@v6
  
     - name: Check user's permissions to do this
       id: check-permissions
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         result-encoding: string
         script: |
-          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.js`);
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
           return bot.checkAuthorized({github, context});
 
     # These steps only run if the check was successful
-    - name: Use Node.js ${{ matrix.node-version }}
+    - name: Prepare environment
       if: steps.check-permissions.outputs.result == 'true'
-      uses: actions/setup-node@v3
+      uses: ./.github/actions/prepare-env
       with:
         node-version: ${{ matrix.node-version }}
-        cache: 'yarn'
-
-    - name: Install dependencies
-      if: steps.check-permissions.outputs.result == 'true'
-      run: yarn install --immutable
+        githubToken: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Compile TypeScript code
       if: steps.check-permissions.outputs.result == 'true'
@@ -524,7 +568,7 @@ jobs:
     - name: Parse command
       if: steps.check-permissions.outputs.result == 'true'
       id: parse-command
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         script: |
@@ -541,14 +585,14 @@ jobs:
       if: |
         steps.check-permissions.outputs.result == 'true' &&
         !fromJSON(steps.parse-command.outputs.result).skip
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       env:
         id: ${{ fromJSON(steps.parse-command.outputs.result).id }}
         flag: ${{ fromJSON(steps.parse-command.outputs.result).flag }}
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         script: |
-          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.js`);
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
           return bot.addCompatFlag({github, context});
 
     - name: Commit changes
@@ -584,7 +628,7 @@ jobs:
       if: |
         steps.check-permissions.outputs.result == 'true' &&
         !fromJSON(steps.parse-command.outputs.result).skip
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       env:
         RESULT: ${{ steps.commit-changes.outputs.result }}
         branchname: ${{ steps.commit-changes.outputs.branchname }}
@@ -592,7 +636,7 @@ jobs:
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         script: |
-          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.js`);
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
           return bot.addCompatFlagCreatePR({github, context});
 
 
@@ -601,6 +645,7 @@ jobs:
   # @zwave-js-bot add fingerprint <newId> to <existingDeviceId>
   add-fingerprint:
     if: |
+      github.event_name == 'issue_comment' &&
       contains(github.event.issue.html_url, '/issues/') &&
       contains(github.event.comment.body, '@zwave-js-bot add fingerprint') &&
       (github.event.comment.user.login != 'zwave-js-bot' && github.event.comment.user.login != 'zwave-js-assistant[bot]')
@@ -608,33 +653,29 @@ jobs:
     runs-on: [ubuntu-latest]
     strategy:
       matrix:
-        node-version: [18] # This should be LTS
+        node-version: [22] # This should be LTS
 
     steps:
     - name: Checkout master branch
-      uses: actions/checkout@v3
+      uses: actions/checkout@v6
  
     - name: Check user's permissions to do this
       id: check-permissions
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         result-encoding: string
         script: |
-          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.js`);
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
           return bot.checkAuthorized({github, context});
 
     # These steps only run if the check was successful
-    - name: Use Node.js ${{ matrix.node-version }}
+    - name: Prepare environment
       if: steps.check-permissions.outputs.result == 'true'
-      uses: actions/setup-node@v3
+      uses: ./.github/actions/prepare-env
       with:
         node-version: ${{ matrix.node-version }}
-        cache: 'yarn'
-
-    - name: Install dependencies
-      if: steps.check-permissions.outputs.result == 'true'
-      run: yarn install --immutable
+        githubToken: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Compile TypeScript code
       if: steps.check-permissions.outputs.result == 'true'
@@ -644,7 +685,7 @@ jobs:
     - name: Parse command
       if: steps.check-permissions.outputs.result == 'true'
       id: parse-command
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         script: |
@@ -661,14 +702,14 @@ jobs:
         steps.check-permissions.outputs.result == 'true' &&
         !fromJSON(steps.parse-command.outputs.result).skip
       id: add-fingerprint
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       env:
         fingerprint: ${{ fromJSON(steps.parse-command.outputs.result).fingerprint }}
         id: ${{ fromJSON(steps.parse-command.outputs.result).id }}
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         script: |
-          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.js`);
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
           return bot.addFingerprint({github, context});
 
     - name: Commit changes
@@ -706,7 +747,7 @@ jobs:
       if: |
         steps.check-permissions.outputs.result == 'true' &&
         !fromJSON(steps.parse-command.outputs.result).skip
-      uses: actions/github-script@v6
+      uses: actions/github-script@v8
       env:
         RESULT: ${{ steps.commit-changes.outputs.result }}
         branchname: ${{ steps.commit-changes.outputs.branchname }}
@@ -714,5 +755,174 @@ jobs:
       with:
         github-token: ${{secrets.BOT_TOKEN}}
         script: |
-          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.js`);
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
           return bot.addFingerprintCreatePR({github, context});
+
+
+  # #########################################################################
+  # Analyze a logfile when an authorized person posts
+  # @zwave-js-bot analyze logfile <url>
+  # <Query to run against the logfile>
+  analyze-logfile:
+    if: |
+      github.event_name == 'issue_comment' &&
+      contains(github.event.comment.body, '@zwave-js-bot analyze logfile') &&
+      (github.event.comment.user.login != 'zwave-js-bot' && github.event.comment.user.login != 'zwave-js-assistant[bot]')
+
+    runs-on: [ubuntu-latest]
+    strategy:
+      matrix:
+        node-version: [22] # This should be LTS
+
+    steps:
+    - name: Checkout master branch
+      uses: actions/checkout@v6
+
+    - name: Check user's permissions to do this
+      id: check-permissions
+      uses: actions/github-script@v8
+      with:
+        github-token: ${{secrets.BOT_TOKEN}}
+        result-encoding: string
+        script: |
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
+          return bot.checkAuthorized({github, context});
+
+    # These steps only run if the check was successful
+    - name: Prepare environment
+      if: steps.check-permissions.outputs.result == 'true'
+      uses: ./.github/actions/prepare-env
+      with:
+        node-version: ${{ matrix.node-version }}
+        githubToken: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Install logfile analyzer
+      if: steps.check-permissions.outputs.result == 'true'
+      run: yarn add --dev @zwave-js/log-analyzer
+
+    - name: Parse command
+      if: steps.check-permissions.outputs.result == 'true'
+      id: parse-command
+      uses: actions/github-script@v8
+      with:
+        github-token: ${{secrets.BOT_TOKEN}}
+        script: |
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
+          return bot.analyzeLogfileParseCommand({github, context, core});
+
+    - name: Analyze logfile
+      if: steps.check-permissions.outputs.result == 'true'
+      uses: actions/github-script@v8
+      env:
+        LOGFILE_URL: ${{ fromJSON(steps.parse-command.outputs.result).url }}
+        QUERY: ${{ fromJSON(steps.parse-command.outputs.result).query }}
+        GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      with:
+        github-token: ${{secrets.BOT_TOKEN}}
+        script: |
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
+          return bot.analyzeLogfile({github, context, core});
+
+
+  # #########################################################################
+  # Analyze a logfile when an authorized person posts this in a disussion comment:
+  # @zwave-js-bot analyze logfile <url>
+  # <Query to run against the logfile>
+  analyze-logfile-in-discussion:
+    if: |
+      github.event_name == 'discussion_comment' &&
+      contains(github.event.comment.body, '@zwave-js-bot analyze logfile') &&
+      (github.event.comment.user.login != 'zwave-js-bot' && github.event.comment.user.login != 'zwave-js-assistant[bot]')
+
+    runs-on: [ubuntu-latest]
+    strategy:
+      matrix:
+        node-version: [22] # This should be LTS
+
+    steps:
+    - name: Checkout master branch
+      uses: actions/checkout@v6
+
+    - name: Check user's permissions to do this
+      id: check-permissions
+      uses: actions/github-script@v8
+      with:
+        github-token: ${{secrets.BOT_TOKEN}}
+        result-encoding: string
+        script: |
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
+          return bot.checkAuthorized({github, context});
+
+    # These steps only run if the check was successful
+    - name: Prepare environment
+      if: steps.check-permissions.outputs.result == 'true'
+      uses: ./.github/actions/prepare-env
+      with:
+        node-version: ${{ matrix.node-version }}
+        githubToken: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Install logfile analyzer
+      if: steps.check-permissions.outputs.result == 'true'
+      run: yarn add --dev @zwave-js/log-analyzer
+
+    - name: Parse command
+      if: steps.check-permissions.outputs.result == 'true'
+      id: parse-command
+      uses: actions/github-script@v8
+      with:
+        github-token: ${{secrets.BOT_TOKEN}}
+        script: |
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
+          return bot.analyzeLogfileParseCommand({github, context, core});
+
+    - name: Analyze logfile
+      if: steps.check-permissions.outputs.result == 'true'
+      uses: actions/github-script@v8
+      env:
+        LOGFILE_URL: ${{ fromJSON(steps.parse-command.outputs.result).url }}
+        QUERY: ${{ fromJSON(steps.parse-command.outputs.result).query }}
+        GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      with:
+        github-token: ${{secrets.BOT_TOKEN}}
+        script: |
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
+          return bot.analyzeLogfileInDiscussion({github, context, core});
+
+
+  # #########################################################################
+  # Escalate a discussion to an issue when an authorized person posts
+  # @zwave-js-bot escalate
+  escalate:
+    if: |
+      github.event_name == 'discussion_comment' &&
+      contains(github.event.comment.body, '@zwave-js-bot escalate') &&
+      (github.event.comment.user.login != 'zwave-js-bot' && github.event.comment.user.login != 'zwave-js-assistant[bot]')
+
+    runs-on: [ubuntu-latest]
+    strategy:
+      matrix:
+        node-version: [22] # This should be LTS
+
+    steps:
+    - name: Checkout master branch
+      uses: actions/checkout@v6
+
+    - name: Check user's permissions to do this
+      id: check-permissions
+      uses: actions/github-script@v8
+      with:
+        github-token: ${{secrets.BOT_TOKEN}}
+        result-encoding: string
+        script: |
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
+          return bot.checkAuthorized({github, context});
+
+    # These steps only run if the check was successful
+    - name: Escalate discussion to issue
+      if: steps.check-permissions.outputs.result == 'true'
+      uses: actions/github-script@v8
+      with:
+        github-token: ${{secrets.BOT_TOKEN}}
+        script: |
+          const bot = require(`${process.env.GITHUB_WORKSPACE}/.github/bot-scripts/index.cjs`);
+          return bot.escalate({github, context, core});

@@ -40,6 +40,14 @@
 		"defaultValue": 600,
 		"unsigned": true
 	},
+	"base_interval_gen8": {
+		"valueSize": 4,
+		"unit": "seconds",
+		"minValue": 10,
+		"maxValue": 4294967295,
+		"defaultValue": 3600,
+		"unsigned": true
+	},
 	"base_color_options": {
 		"valueSize": 1,
 		"unsigned": true,
@@ -114,7 +122,7 @@
 				"value": 5
 			},
 			{
-				"label": "Puple",
+				"label": "Purple",
 				"value": 6
 			},
 			{
@@ -380,7 +388,7 @@
 	},
 	"low_temp_alarm": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
-		"label": "Low Temperature Alarm (-15°C)"
+		"label": "Low Temperature Alarm (-15 °C)"
 	},
 	"below_temp_report": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
@@ -485,6 +493,7 @@
 		]
 	},
 	"current_threshold": {
+		"$purpose": "reporting_threshold.current",
 		"label": "Current Change Threshold",
 		"valueSize": 1,
 		"unit": "A",
@@ -500,6 +509,7 @@
 		]
 	},
 	"kwh_threshold": {
+		"$purpose": "reporting_threshold.energy",
 		"label": "Power (kWh) Change Threshold",
 		"valueSize": 2,
 		"unit": "KwH",
@@ -515,6 +525,7 @@
 		]
 	},
 	"power_threshold": {
+		"$purpose": "reporting_threshold.power",
 		"label": "Power Change Threshold",
 		"description": "Threshold change in power consumption to induce an automatic report",
 		"valueSize": 2,
@@ -534,19 +545,52 @@
 		"$import": "#power_threshold",
 		"label": "Power Change Threshold (Clamp 1)"
 	},
+	"power_threshold_clamp1_import": {
+		"$import": "#power_threshold",
+		"label": "Power Change Threshold (Clamp 1 Import)"
+	},
+	"power_threshold_clamp1_export": {
+		"$import": "#power_threshold",
+		"label": "Power Change Threshold (Clamp 1 Export)"
+	},
 	"power_threshold_clamp2": {
 		"$import": "#power_threshold",
 		"label": "Power Change Threshold (Clamp 2)"
+	},
+	"power_threshold_clamp2_import": {
+		"$import": "#power_threshold",
+		"label": "Power Change Threshold (Clamp 2 Import)"
+	},
+	"power_threshold_clamp2_export": {
+		"$import": "#power_threshold",
+		"label": "Power Change Threshold (Clamp 2 Export)"
 	},
 	"power_threshold_clamp3": {
 		"$import": "#power_threshold",
 		"label": "Power Change Threshold (Clamp 3)"
 	},
+	"power_threshold_clamp3_import": {
+		"$import": "#power_threshold",
+		"label": "Power Change Threshold (Clamp 3 Import)"
+	},
+	"power_threshold_clamp3_export": {
+		"$import": "#power_threshold",
+		"label": "Power Change Threshold (Clamp 3 Export)"
+	},
 	"power_threshold_wholehem": {
 		"$import": "#power_threshold",
 		"label": "Power Change Threshold (Whole HEM)"
 	},
+	"power_threshold_wholehem_import": {
+		"$import": "#power_threshold",
+		"label": "Power Change Threshold (Whole HEM Import)"
+	},
+	"power_threshold_wholehem_export": {
+		"$import": "#power_threshold",
+		"label": "Power Change Threshold (Whole HEM Export)"
+	},
 	"percent_threshold": {
+		"$purpose": "reporting_threshold.power",
 		"label": "Power Percentage Change Threshold",
 		"description": "Threshold change in power consumption (on a percentage basis) to induce an automatic report",
 		"valueSize": 1,
@@ -560,17 +604,57 @@
 		"$import": "#percent_threshold",
 		"label": "Power Percentage Threshold (Clamp 1)"
 	},
+	"percent_threshold_clamp1_import": {
+		"$import": "#percent_threshold",
+		"label": "Power Percentage Threshold (Clamp 1 Import)",
+		"defaultValue": 20
+	},
+	"percent_threshold_clamp1_export": {
+		"$import": "#percent_threshold",
+		"label": "Power Percentage Threshold (Clamp 1 Export)",
+		"defaultValue": 20
+	},
 	"percent_threshold_clamp2": {
 		"$import": "#percent_threshold",
 		"label": "Power Percentage Threshold (Clamp 2)"
+	},
+	"percent_threshold_clamp2_import": {
+		"$import": "#percent_threshold",
+		"label": "Power Percentage Threshold (Clamp 2 Import)",
+		"defaultValue": 20
+	},
+	"percent_threshold_clamp2_export": {
+		"$import": "#percent_threshold",
+		"label": "Power Percentage Threshold (Clamp 2 Export)",
+		"defaultValue": 20
 	},
 	"percent_threshold_clamp3": {
 		"$import": "#percent_threshold",
 		"label": "Power Percentage Threshold (Clamp 3)"
 	},
+	"percent_threshold_clamp3_import": {
+		"$import": "#percent_threshold",
+		"label": "Power Percentage Threshold (Clamp 3 Import)",
+		"defaultValue": 20
+	},
+	"percent_threshold_clamp3_export": {
+		"$import": "#percent_threshold",
+		"label": "Power Percentage Threshold (Clamp 3 Export)",
+		"defaultValue": 20
+	},
 	"percent_threshold_wholehem": {
 		"$import": "#percent_threshold",
 		"label": "Power Percentage Threshold (Whole HEM)"
+	},
+	"percent_threshold_wholehem_import": {
+		"$import": "#percent_threshold",
+		"label": "Power Percentage Threshold (Whole HEM Import)",
+		"defaultValue": 20
+	},
+	"percent_threshold_wholehem_export": {
+		"$import": "#percent_threshold",
+		"label": "Power Percentage Threshold (Whole HEM Export)",
+		"defaultValue": 20
 	},
 	"reset_parameters": {
 		"valueSize": 1,
@@ -727,8 +811,8 @@
 		]
 	},
 	"auto_off_timer": {
+		"$purpose": "timer.auto_off",
 		"label": "Auto Off Timer",
-		"description": "Allowable range: 1-86400",
 		"valueSize": 4,
 		"unit": "seconds",
 		"minValue": 0,
@@ -744,6 +828,7 @@
 	},
 	"auto_off_timer_65535": {
 		"$import": "~/templates/master_template.json#base_0-65535",
+		"$purpose": "timer.auto_off",
 		"label": "Auto Off Timer",
 		"unit": "seconds",
 		"options": [
@@ -754,8 +839,8 @@
 		]
 	},
 	"auto_on_timer": {
+		"$purpose": "timer.auto_on",
 		"label": "Auto On Timer",
-		"description": "Allowable range: 1-86400",
 		"valueSize": 4,
 		"unit": "seconds",
 		"minValue": 0,
@@ -771,6 +856,7 @@
 	},
 	"auto_on_timer_65535": {
 		"$import": "~/templates/master_template.json#base_0-65535",
+		"$purpose": "timer.auto_on",
 		"label": "Auto On Timer",
 		"unit": "seconds",
 		"options": [
@@ -788,7 +874,8 @@
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Low Battery Voltage Check"
 	},
-	"low_battery_threshold": {
+	"reporting_threshold.low_battery": {
+		"$purpose": "reporting_threshold.low_battery",
 		"label": "Low Battery Threshold",
 		"valueSize": 1,
 		"unit": "%",
@@ -827,9 +914,11 @@
 	},
 	"current_overload": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
+		"$purpose": "overload_protection",
 		"label": "Current Overload Protection"
 	},
 	"current_overload_threshold": {
+		"$purpose": "overload_protection.threshold",
 		"label": "Current Overload Protection Threshold",
 		"valueSize": 2,
 		"unit": "W",
@@ -845,7 +934,7 @@
 	"overheat_protection": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Overheat Protection",
-		"description": "Output will be turned off after 30 seconds if internal temperature exceeds 100°C"
+		"description": "Output will be turned off after 30 seconds if internal temperature exceeds 100 °C"
 	},
 	"auto_report_interval": {
 		"$import": "#base_interval",
@@ -853,6 +942,7 @@
 	},
 	"auto_report_interval_watt": {
 		"$import": "~/templates/master_template.json#base_0-65535",
+		"$purpose": "reporting_interval.power",
 		"label": "Automatic Reporting Interval: Power Consumption",
 		"unit": "seconds",
 		"defaultValue": 600,
@@ -865,6 +955,7 @@
 	},
 	"auto_report_interval_kwh": {
 		"$import": "~/templates/master_template.json#base_0-65535",
+		"$purpose": "reporting_interval.energy",
 		"label": "Automatic Reporting Interval: kWh",
 		"unit": "seconds",
 		"defaultValue": 600,
@@ -877,6 +968,7 @@
 	},
 	"auto_report_interval_v": {
 		"$import": "~/templates/master_template.json#base_0-65535",
+		"$purpose": "reporting_interval.voltage",
 		"label": "Automatic Reporting Interval: Voltage",
 		"unit": "seconds",
 		"defaultValue": 600,
@@ -889,6 +981,7 @@
 	},
 	"auto_report_interval_amp": {
 		"$import": "~/templates/master_template.json#base_0-65535",
+		"$purpose": "reporting_interval.current",
 		"label": "Automatic Reporting Interval: Current",
 		"unit": "seconds",
 		"defaultValue": 600,
@@ -900,6 +993,7 @@
 		]
 	},
 	"auto_report_interval_light": {
+		"$purpose": "reporting_interval.brightness",
 		"label": "Automatic Reporting Interval: Light Sensor",
 		"valueSize": 2,
 		"unit": "seconds",
@@ -946,13 +1040,41 @@
 		"$import": "#base_interval",
 		"label": "Automatic Reporting Interval: Group 1"
 	},
+	"auto_report_interval_group1_import": {
+		"$import": "#base_interval_gen8",
+		"label": "Automatic Reporting Interval: Group 1 (Import)"
+	},
+	"auto_report_interval_group1_export": {
+		"$import": "#base_interval_gen8",
+		"label": "Automatic Reporting Interval: Group 1 (Export)"
+	},
 	"auto_report_interval_group2": {
 		"$import": "#base_interval",
 		"label": "Automatic Reporting Interval: Group 2"
 	},
+	"auto_report_interval_group2_import": {
+		"$import": "#base_interval_gen8",
+		"label": "Automatic Reporting Interval: Group 2 (Import)",
+		"defaultValue": 7200
+	},
+	"auto_report_interval_group2_export": {
+		"$import": "#base_interval_gen8",
+		"label": "Automatic Reporting Interval: Group 2 (Export)",
+		"defaultValue": 7200
+	},
 	"auto_report_interval_group3": {
 		"$import": "#base_interval",
 		"label": "Automatic Reporting Interval: Group 3"
+	},
+	"auto_report_interval_group3_import": {
+		"$import": "#base_interval_gen8",
+		"label": "Automatic Reporting Interval: Group 3 (Import)",
+		"defaultValue": 7200
+	},
+	"auto_report_interval_group3_export": {
+		"$import": "#base_interval_gen8",
+		"label": "Automatic Reporting Interval: Group 3 (Export)",
+		"defaultValue": 7200
 	},
 	"auto_report_group1_battery": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
@@ -989,9 +1111,29 @@
 		"label": "Automatic Report: Group 1 - Voltage (Clamp 1)",
 		"valueSize": 4
 	},
+	"auto_report_group1_v_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Voltage (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_v_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Voltage (Clamp 1 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group1_v_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 1 - Voltage (Clamp 2)",
+		"valueSize": 4
+	},
+	"auto_report_group1_v_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Voltage (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_v_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Voltage (Clamp 2 Export)",
 		"valueSize": 4
 	},
 	"auto_report_group1_v_clamp3": {
@@ -999,9 +1141,29 @@
 		"label": "Automatic Report: Group 1 - Voltage (Clamp 3)",
 		"valueSize": 4
 	},
+	"auto_report_group1_v_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Voltage (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_v_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Voltage (Clamp 3 Export",
+		"valueSize": 4
+	},
 	"auto_report_group1_v_wholehem": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 1 - Voltage (Whole HEM)",
+		"valueSize": 4
+	},
+	"auto_report_group1_v_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Voltage (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_v_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Voltage (Whole HEM Export)",
 		"valueSize": 4
 	},
 	"auto_report_group1_v_channel1": {
@@ -1024,9 +1186,29 @@
 		"label": "Automatic Report: Group 1 - Current (Clamp 1)",
 		"valueSize": 4
 	},
+	"auto_report_group1_amp_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Current (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_amp_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Current (Clamp 1 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group1_amp_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 1 - Current (Clamp 2)",
+		"valueSize": 4
+	},
+	"auto_report_group1_amp_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Current (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_amp_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Current (Clamp 2 Export)",
 		"valueSize": 4
 	},
 	"auto_report_group1_amp_clamp3": {
@@ -1034,9 +1216,29 @@
 		"label": "Automatic Report: Group 1 - Current (Clamp 3)",
 		"valueSize": 4
 	},
+	"auto_report_group1_amp_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Current (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_amp_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Current (Clamp 3 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group1_amp_wholehem": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 1 - Current (Whole HEM)",
+		"valueSize": 4
+	},
+	"auto_report_group1_amp_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Current (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_amp_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Current (Whole HEM Export)",
 		"valueSize": 4
 	},
 	"auto_report_group1_amp_channel1": {
@@ -1064,20 +1266,68 @@
 		"label": "Automatic Report: Group 1 - Power (Clamp 1)",
 		"valueSize": 4
 	},
+	"auto_report_group1_watt_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power (Clamp 1 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group1_watt_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power (Clamp 1 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
 	"auto_report_group1_watt_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 1 - Power (Clamp 2)",
 		"valueSize": 4
+	},
+	"auto_report_group1_watt_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power (Clamp 2 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group1_watt_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power (Clamp 2 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
 	},
 	"auto_report_group1_watt_clamp3": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 1 - Power (Clamp 3)",
 		"valueSize": 4
 	},
+	"auto_report_group1_watt_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power (Clamp 3 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group1_watt_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power (Clamp 3 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
 	"auto_report_group1_watt_wholehem": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 1 - Power (Whole HEM)",
 		"valueSize": 4
+	},
+	"auto_report_group1_watt_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power (Whole HEM Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group1_watt_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power (Whole HEM Export)",
+		"valueSize": 4,
+		"defaultValue": 1
 	},
 	"auto_report_group1_watt_channel1": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
@@ -1099,20 +1349,70 @@
 		"label": "Automatic Report: Group 1 - kWh (Clamp 1)",
 		"valueSize": 4
 	},
+	"auto_report_group1_kwh_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kWh (Clamp 1 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group1_kwh_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kWh (Clamp 1 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
 	"auto_report_group1_kwh_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 1 - kWh (Clamp 2)",
-		"valueSize": 4
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group1_kwh_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kWh (Clamp 2 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group1_kwh_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kWh (Clamp 2 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
 	},
 	"auto_report_group1_kwh_clamp3": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 1 - kWh (Clamp 3)",
-		"valueSize": 4
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group1_kwh_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kWh (Clamp 3 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group1_kwh_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kWh (Clamp 3 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
 	},
 	"auto_report_group1_kwh_wholehem": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 1 - kWh (Whole HEM)",
 		"valueSize": 4
+	},
+	"auto_report_group1_kwh_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kWh (Whole HEM Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group1_kwh_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kWh (Whole HEM Export)",
+		"valueSize": 4,
+		"defaultValue": 1
 	},
 	"auto_report_group1_kwh_channel1": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
@@ -1124,19 +1424,19 @@
 		"label": "Automatic Report: Group 1 - kWh (Channel 2)",
 		"valueSize": 4
 	},
-	"auto_report_group1_kVarh_wholehem": {
-		"$import": "~/templates/master_template.json#base_enable_disable",
-		"label": "Automatic Report: Group 1 - kVarh (Whole HEM)",
-		"valueSize": 4
-	},
-	"auto_report_group1_kVar_wholehem": {
-		"$import": "~/templates/master_template.json#base_enable_disable",
-		"label": "Automatic Report: Group 1 - kVar (Whole HEM)",
-		"valueSize": 4
-	},
 	"auto_report_group1_kVarh_clamp1": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 1 - kVarh (Clamp 1)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVarh_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVarh (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVarh_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVarh (Clamp 1 Export)",
 		"valueSize": 4
 	},
 	"auto_report_group1_kVarh_clamp2": {
@@ -1144,9 +1444,44 @@
 		"label": "Automatic Report: Group 1 - kVarh (Clamp 2)",
 		"valueSize": 4
 	},
+	"auto_report_group1_kVarh_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVarh (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVarh_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVarh (Clamp 2 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group1_kVarh_clamp3": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 1 - kVarh (Clamp 3)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVarh_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVarh (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVarh_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVarh (Clamp 3 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVarh_wholehem": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVarh (Whole HEM)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVarh_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVarh (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVarh_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVarh (Whole HEM Export)",
 		"valueSize": 4
 	},
 	"auto_report_group1_kVar_clamp1": {
@@ -1154,14 +1489,139 @@
 		"label": "Automatic Report: Group 1 - kVar (Clamp 1)",
 		"valueSize": 4
 	},
+	"auto_report_group1_kVar_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVar (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVar_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVar (Clamp 1 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group1_kVar_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 1 - kVar (Clamp 2)",
 		"valueSize": 4
 	},
+	"auto_report_group1_kVar_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVar (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVar_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVar (Clamp 2 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group1_kVar_clamp3": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 1 - kVar (Clamp 3)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVar_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVar (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVar_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVar (Clamp 3 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVar_wholehem": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVar (Whole HEM)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVar_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVar (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVar_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVar (Whole HEM Export)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVAh_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVAh (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVAh_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVAh (Clamp 1 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVAh_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVAh (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVAh_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVAh (Clamp 2 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVAh_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVAh (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVAh_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVAh (Clamp 3 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVAh_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVAh (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_kVAh_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - kVAh (Whole HEM Export)",
+		"valueSize": 4
+	},
+	"auto_report_group1_pf_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power Factor (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_pf_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power Factor (Clamp 1 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group1_pf_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power Factor (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_pf_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power Factor (Clamp 2 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group1_pf_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power Factor (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_pf_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power Factor (Clamp 3 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group1_pf_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power Factor (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group1_pf_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 1 - Power Factor (Whole HEM Export)",
 		"valueSize": 4
 	},
 	"auto_report_group2_battery": {
@@ -1199,20 +1659,68 @@
 		"label": "Automatic Report: Group 2 - Voltage (Clamp 1)",
 		"valueSize": 4
 	},
+	"auto_report_group2_v_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Voltage (Clamp 1 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group2_v_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Voltage (Clamp 1 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
 	"auto_report_group2_v_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 2 - Voltage (Clamp 2)",
 		"valueSize": 4
+	},
+	"auto_report_group2_v_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Voltage (Clamp 2 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group2_v_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Voltage (Clamp 2 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
 	},
 	"auto_report_group2_v_clamp3": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 2 - Voltage (Clamp 3)",
 		"valueSize": 4
 	},
+	"auto_report_group2_v_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Voltage (Clamp 3 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group2_v_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Voltage (Clamp 3 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
 	"auto_report_group2_v_wholehem": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 2 - Voltage (Whole HEM)",
 		"valueSize": 4
+	},
+	"auto_report_group2_v_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Voltage (Whole HEM Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group2_v_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Voltage (Whole HEM Export)",
+		"valueSize": 4,
+		"defaultValue": 1
 	},
 	"auto_report_group2_v_channel1": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
@@ -1234,20 +1742,68 @@
 		"label": "Automatic Report: Group 2 - Current (Clamp 1)",
 		"valueSize": 4
 	},
+	"auto_report_group2_amp_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Current (Clamp 1 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group2_amp_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Current (Clamp 1 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
 	"auto_report_group2_amp_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 2 - Current (Clamp 2)",
 		"valueSize": 4
+	},
+	"auto_report_group2_amp_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Current (Clamp 2 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group2_amp_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Current (Clamp 2 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
 	},
 	"auto_report_group2_amp_clamp3": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 2 - Current (Clamp 3)",
 		"valueSize": 4
 	},
+	"auto_report_group2_amp_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Current (Clamp 3 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group2_amp_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Current (Clamp 3 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
 	"auto_report_group2_amp_wholehem": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 2 - Current (Whole HEM)",
 		"valueSize": 4
+	},
+	"auto_report_group2_amp_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Current (Whole HEM Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group2_amp_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Current (Whole HEM Export)",
+		"valueSize": 4,
+		"defaultValue": 1
 	},
 	"auto_report_group2_amp_channel1": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
@@ -1274,9 +1830,29 @@
 		"label": "Automatic Report: Group 2 - Power (Clamp 1)",
 		"valueSize": 4
 	},
+	"auto_report_group2_watt_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_watt_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power (Clamp 1 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group2_watt_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 2 - Power (Clamp 2)",
+		"valueSize": 4
+	},
+	"auto_report_group2_watt_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_watt_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power (Clamp 2 Export)",
 		"valueSize": 4
 	},
 	"auto_report_group2_watt_clamp3": {
@@ -1284,9 +1860,29 @@
 		"label": "Automatic Report: Group 2 - Power (Clamp 3)",
 		"valueSize": 4
 	},
+	"auto_report_group2_watt_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_watt_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power (Clamp 3 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group2_watt_wholehem": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 2 - Power (Whole HEM)",
+		"valueSize": 4
+	},
+	"auto_report_group2_watt_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_watt_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power (Whole HEM Export)",
 		"valueSize": 4
 	},
 	"auto_report_group2_watt_channel1": {
@@ -1309,9 +1905,29 @@
 		"label": "Automatic Report: Group 2 - kWh (Clamp 1)",
 		"valueSize": 4
 	},
+	"auto_report_group2_kwh_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kWh (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kwh_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kWh (Clamp 1 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group2_kwh_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 2 - kWh (Clamp 2)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kwh_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kWh (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kwh_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kWh (Clamp 2 Export)",
 		"valueSize": 4
 	},
 	"auto_report_group2_kwh_clamp3": {
@@ -1319,9 +1935,29 @@
 		"label": "Automatic Report: Group 2 - kWh (Clamp 3)",
 		"valueSize": 4
 	},
+	"auto_report_group2_kwh_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kWh (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kwh_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kWh (Clamp 3 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group2_kwh_wholehem": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 2 - kWh (Whole HEM)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kwh_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kWh (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kwh_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kWh (Whole HEM Export)",
 		"valueSize": 4
 	},
 	"auto_report_group2_kwh_channel1": {
@@ -1334,19 +1970,19 @@
 		"label": "Automatic Report: Group 2 - kWh (Channel 2)",
 		"valueSize": 4
 	},
-	"auto_report_group2_kVarh_wholehem": {
-		"$import": "~/templates/master_template.json#base_enable_disable",
-		"label": "Automatic Report: Group 2 - kVarh (Whole HEM)",
-		"valueSize": 4
-	},
-	"auto_report_group2_kVar_wholehem": {
-		"$import": "~/templates/master_template.json#base_enable_disable",
-		"label": "Automatic Report: Group 2 - kVar (Whole HEM)",
-		"valueSize": 4
-	},
 	"auto_report_group2_kVarh_clamp1": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 2 - kVarh (Clamp 1)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVarh_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVarh (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVarh_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVarh (Clamp 1 Export)",
 		"valueSize": 4
 	},
 	"auto_report_group2_kVarh_clamp2": {
@@ -1354,9 +1990,44 @@
 		"label": "Automatic Report: Group 2 - kVarh (Clamp 2)",
 		"valueSize": 4
 	},
+	"auto_report_group2_kVarh_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVarh (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVarh_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVarh (Clamp 2 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group2_kVarh_clamp3": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 2 - kVarh (Clamp 3)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVarh_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVarh (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVarh_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVarh (Clamp 3 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVarh_wholehem": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVarh (Whole HEM)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVarh_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVarh (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVarh_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVarh (Whole HEM Export)",
 		"valueSize": 4
 	},
 	"auto_report_group2_kVar_clamp1": {
@@ -1364,14 +2035,139 @@
 		"label": "Automatic Report: Group 2 - kVar (Clamp 1)",
 		"valueSize": 4
 	},
+	"auto_report_group2_kVar_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVar (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVar_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVar (Clamp 1 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group2_kVar_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 2 - kVar (Clamp 2)",
 		"valueSize": 4
 	},
+	"auto_report_group2_kVar_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVar (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVar_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVar (Clamp 2 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group2_kVar_clamp3": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 2 - kVar (Clamp 3)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVar_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVar (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVar_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVar (Clamp 3 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVar_wholehem": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVar (Whole HEM)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVar_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVar (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVar_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVar (Whole HEM Export)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVAh_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVAh (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVAh_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVAh (Clamp 1 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVAh_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVAh (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVAh_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVAh (Clamp 2 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVAh_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVAh (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVAh_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVAh (Clamp 3 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVAh_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVAh (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_kVAh_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - kVAh (Whole HEM Export)",
+		"valueSize": 4
+	},
+	"auto_report_group2_pf_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power Factor (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_pf_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power Factor (Clamp 1 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group2_pf_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power Factor (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_pf_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power Factor (Clamp 2 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group2_pf_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power Factor (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_pf_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power Factor (Clamp 3 Export)",
+		"valueSize": 4
+	},
+	"auto_report_group2_pf_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power Factor (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group2_pf_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 2 - Power Factor (Whole HEM Export)",
 		"valueSize": 4
 	},
 	"auto_report_group3_battery": {
@@ -1409,9 +2205,29 @@
 		"label": "Automatic Report: Group 3 - Voltage (Clamp 1)",
 		"valueSize": 4
 	},
+	"auto_report_group3_v_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Voltage (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_v_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Voltage (Clamp 1 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group3_v_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 3 - Voltage (Clamp 2)",
+		"valueSize": 4
+	},
+	"auto_report_group3_v_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Voltage (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_v_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Voltage (Clamp 2 Export)",
 		"valueSize": 4
 	},
 	"auto_report_group3_v_clamp3": {
@@ -1419,9 +2235,29 @@
 		"label": "Automatic Report: Group 3 - Voltage (Clamp 3)",
 		"valueSize": 4
 	},
+	"auto_report_group3_v_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Voltage (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_v_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Voltage (Clamp 3 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group3_v_wholehem": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 3 - Voltage (Whole HEM)",
+		"valueSize": 4
+	},
+	"auto_report_group3_v_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Voltage (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_v_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Voltage (Whole HEM Export)",
 		"valueSize": 4
 	},
 	"auto_report_group3_v_channel1": {
@@ -1444,9 +2280,29 @@
 		"label": "Automatic Report: Group 3 - Current (Clamp 1)",
 		"valueSize": 4
 	},
+	"auto_report_group3_amp_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Current (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_amp_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Current (Clamp 1 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group3_amp_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 3 - Current (Clamp 2)",
+		"valueSize": 4
+	},
+	"auto_report_group3_amp_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Current (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_amp_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Current (Clamp 2 Export)",
 		"valueSize": 4
 	},
 	"auto_report_group3_amp_clamp3": {
@@ -1454,9 +2310,29 @@
 		"label": "Automatic Report: Group 3 - Current (Clamp 3)",
 		"valueSize": 4
 	},
+	"auto_report_group3_amp_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Current (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_amp_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Current (Clamp 3 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group3_amp_wholehem": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 3 - Current (Whole HEM)",
+		"valueSize": 4
+	},
+	"auto_report_group3_amp_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Current (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_amp_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Current (Whole HEM Export)",
 		"valueSize": 4
 	},
 	"auto_report_group3_amp_channel1": {
@@ -1484,9 +2360,29 @@
 		"label": "Automatic Report: Group 3 - Power (Clamp 1)",
 		"valueSize": 4
 	},
+	"auto_report_group3_watt_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_watt_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power (Clamp 1 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group3_watt_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 3 - Power (Clamp 2)",
+		"valueSize": 4
+	},
+	"auto_report_group3_watt_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_watt_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power (Clamp 2 Export)",
 		"valueSize": 4
 	},
 	"auto_report_group3_watt_clamp3": {
@@ -1494,9 +2390,29 @@
 		"label": "Automatic Report: Group 3 - Power (Clamp 3)",
 		"valueSize": 4
 	},
+	"auto_report_group3_watt_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_watt_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power (Clamp 3 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group3_watt_wholehem": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 3 - Power (Whole HEM)",
+		"valueSize": 4
+	},
+	"auto_report_group3_watt_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_watt_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power (Whole HEM Export)",
 		"valueSize": 4
 	},
 	"auto_report_group3_watt_channel1": {
@@ -1519,9 +2435,29 @@
 		"label": "Automatic Report: Group 3 - kWh (Clamp 1)",
 		"valueSize": 4
 	},
+	"auto_report_group3_kwh_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kWh (Clamp 1 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_kwh_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kWh (Clamp 1 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group3_kwh_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 3 - kWh (Clamp 2)",
+		"valueSize": 4
+	},
+	"auto_report_group3_kwh_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kWh (Clamp 2 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_kwh_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kWh (Clamp 2 Export)",
 		"valueSize": 4
 	},
 	"auto_report_group3_kwh_clamp3": {
@@ -1529,9 +2465,29 @@
 		"label": "Automatic Report: Group 3 - kWh (Clamp 3)",
 		"valueSize": 4
 	},
+	"auto_report_group3_kwh_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kWh (Clamp 3 Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_kwh_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kWh (Clamp 3 Export)",
+		"valueSize": 4
+	},
 	"auto_report_group3_kwh_wholehem": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 3 - kWh (Whole HEM)",
+		"valueSize": 4
+	},
+	"auto_report_group3_kwh_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kWh (Whole HEM Import)",
+		"valueSize": 4
+	},
+	"auto_report_group3_kwh_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kWh (Whole HEM Export)",
 		"valueSize": 4
 	},
 	"auto_report_group3_kwh_channel1": {
@@ -1544,29 +2500,72 @@
 		"label": "Automatic Report: Group 3 - kWh (Channel 2)",
 		"valueSize": 4
 	},
-	"auto_report_group3_kVarh_wholehem": {
-		"$import": "~/templates/master_template.json#base_enable_disable",
-		"label": "Automatic Report: Group 3 - kVarh (Whole HEM)",
-		"valueSize": 4
-	},
-	"auto_report_group3_kVar_wholehem": {
-		"$import": "~/templates/master_template.json#base_enable_disable",
-		"label": "Automatic Report: Group 3 - kVar (Whole HEM)",
-		"valueSize": 4
-	},
 	"auto_report_group3_kVarh_clamp1": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 3 - kVarh (Clamp 1)",
 		"valueSize": 4
+	},
+	"auto_report_group3_kVarh_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVarh (Clamp 1 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVarh_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVarh (Clamp 1 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
 	},
 	"auto_report_group3_kVarh_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 3 - kVarh (Clamp 2)",
 		"valueSize": 4
 	},
+	"auto_report_group3_kVarh_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVarh (Clamp 2 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVarh_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVarh (Clamp 2 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
 	"auto_report_group3_kVarh_clamp3": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 3 - kVarh (Clamp 3)",
+		"valueSize": 4
+	},
+	"auto_report_group3_kVarh_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVarh (Clamp 3 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVarh_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVarh (Clamp 3 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVarh_wholehem": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVarh (Whole HEM)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVarh_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVarh (Whole HEM Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVarh_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVarh (Whole HEM Export)",
 		"valueSize": 4
 	},
 	"auto_report_group3_kVar_clamp1": {
@@ -1574,15 +2573,164 @@
 		"label": "Automatic Report: Group 3 - kVar (Clamp 1)",
 		"valueSize": 4
 	},
+	"auto_report_group3_kVar_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVar (Clamp 1 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVar_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVar (Clamp 1 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
 	"auto_report_group3_kVar_clamp2": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 3 - kVar (Clamp 2)",
 		"valueSize": 4
 	},
+	"auto_report_group3_kVar_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVar (Clamp 2 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVar_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVar (Clamp 2 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
 	"auto_report_group3_kVar_clamp3": {
 		"$import": "~/templates/master_template.json#base_enable_disable",
 		"label": "Automatic Report: Group 3 - kVar (Clamp 3)",
 		"valueSize": 4
+	},
+	"auto_report_group3_kVar_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVar (Clamp 3 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVar_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVar (Clamp 3 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVar_wholehem": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVar (Whole HEM)",
+		"valueSize": 4
+	},
+	"auto_report_group3_kVar_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVar (Whole HEM Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVar_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVar (Whole HEM Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVAh_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVAh (Clamp 1 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVAh_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVAh (Clamp 1 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVAh_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVAh (Clamp 2 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVAh_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVAh (Clamp 2 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVAh_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVAh (Clamp 3 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVAh_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVAh (Clamp 3 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVAh_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVAh (Whole HEM Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_kVAh_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - kVAh (Whole HEM Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_pf_clamp1_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power Factor (Clamp 1 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_pf_clamp1_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power Factor (Clamp 1 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_pf_clamp2_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power Factor (Clamp 2 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_pf_clamp2_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power Factor (Clamp 2 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_pf_clamp3_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power Factor (Clamp 3 Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_pf_clamp3_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power Factor (Clamp 3 Export)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_pf_wholehem_import": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power Factor (Whole HEM Import)",
+		"valueSize": 4,
+		"defaultValue": 1
+	},
+	"auto_report_group3_pf_wholehem_export": {
+		"$import": "~/templates/master_template.json#base_enable_disable",
+		"label": "Automatic Report: Group 3 - Power Factor (Whole HEM Export)",
+		"valueSize": 4,
+		"defaultValue": 1
 	},
 	"device_tag": {
 		"label": "Device Tag",
@@ -1679,7 +2827,7 @@
 		]
 	},
 	"association_group_2_command_type": {
-		"label": "Association Group 2: Command Type ",
+		"label": "Association Group 2: Command Type",
 		"valueSize": 1,
 		"defaultValue": 2,
 		"unsigned": true,
@@ -2004,6 +3152,7 @@
 		"unsigned": true
 	},
 	"motion_timeout": {
+		"$purpose": "motion_clear_delay",
 		"label": "Motion Sensor Timeout",
 		"valueSize": 2,
 		"unit": "seconds",
@@ -3255,11 +4404,12 @@
 		"valueSize": 4
 	},
 	"button_color_brightness": {
-		"$import": "~/templates/master_template.json#base_0-255_nounit",
 		"label": "WallSwipe Button Brightness",
-		"description": "Allowable range: 0-99",
 		"valueSize": 4,
-		"defaultValue": 87
+		"minValue": 0,
+		"maxValue": 99,
+		"defaultValue": 87,
+		"unsigned": true
 	},
 	"button_color_red": {
 		"$import": "~/templates/master_template.json#base_0-255_nounit",
@@ -3280,11 +4430,12 @@
 		"defaultValue": 255
 	},
 	"button_color_up_brightness": {
-		"$import": "~/templates/master_template.json#base_0-255_nounit",
 		"label": "LED Indicator on Up Gesture: Brightness",
-		"description": "Allowable range: 1-99",
 		"valueSize": 4,
-		"defaultValue": 23
+		"minValue": 1,
+		"maxValue": 99,
+		"defaultValue": 23,
+		"unsigned": true
 	},
 	"button_color_up_red": {
 		"$import": "~/templates/master_template.json#base_0-255_nounit",
@@ -3305,11 +4456,12 @@
 		"defaultValue": 255
 	},
 	"button_color_down_brightness": {
-		"$import": "~/templates/master_template.json#base_0-255_nounit",
 		"label": "LED Indicator on Down Gesture: Brightness",
-		"description": "Allowable range: 0-99",
 		"valueSize": 4,
-		"defaultValue": 23
+		"minValue": 0,
+		"maxValue": 99,
+		"defaultValue": 23,
+		"unsigned": true
 	},
 	"button_color_down_red": {
 		"$import": "~/templates/master_template.json#base_0-255_nounit",
@@ -3330,11 +4482,12 @@
 		"defaultValue": 255
 	},
 	"button_color_left_brightness": {
-		"$import": "~/templates/master_template.json#base_0-255_nounit",
 		"label": "LED Indicator on Left Gesture: Brightness",
-		"description": "Allowable range: 0-99",
 		"valueSize": 4,
-		"defaultValue": 23
+		"minValue": 0,
+		"maxValue": 99,
+		"defaultValue": 23,
+		"unsigned": true
 	},
 	"button_color_left_red": {
 		"$import": "~/templates/master_template.json#base_0-255_nounit",
@@ -3355,11 +4508,12 @@
 		"defaultValue": 255
 	},
 	"button_color_right_brightness": {
-		"$import": "~/templates/master_template.json#base_0-255_nounit",
 		"label": "LED Indicator on Right Gesture: Brightness",
-		"description": "Allowable range: 0-99",
 		"valueSize": 4,
-		"defaultValue": 23
+		"minValue": 0,
+		"maxValue": 99,
+		"defaultValue": 23,
+		"unsigned": true
 	},
 	"button_color_right_red": {
 		"$import": "~/templates/master_template.json#base_0-255_nounit",
@@ -3380,11 +4534,12 @@
 		"defaultValue": 255
 	},
 	"button_color_night_brightness": {
-		"$import": "~/templates/master_template.json#base_0-255_nounit",
 		"label": "LED Indicator (Night): Brightness",
-		"description": "Allowable range: 0-99",
 		"valueSize": 4,
-		"defaultValue": 23
+		"minValue": 0,
+		"maxValue": 99,
+		"defaultValue": 23,
+		"unsigned": true
 	},
 	"button_color_night_red": {
 		"$import": "~/templates/master_template.json#base_0-255_nounit",

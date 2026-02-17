@@ -198,7 +198,6 @@
 			"minValue": 0,
 			"maxValue": 15,
 			"defaultValue": 0,
-			"unsigned": true,
 			"readOnly": true,
 			"options": [
 				{
@@ -218,7 +217,6 @@
 			"minValue": 0,
 			"maxValue": 15,
 			"defaultValue": 0,
-			"unsigned": true,
 			"readOnly": true,
 			"options": [
 				{
@@ -233,9 +231,14 @@
 		},
 		{
 			"#": "43",
-			"$import": "~/templates/master_template.json#base_0-255_nounit",
 			"label": "Demo Sound Selection",
-			"description": "Allowable range: 0-100",
+			"valueSize": 1,
+			"allowed": [
+				{ "range": [0, 100] },
+				{ "value": 255 }
+			],
+			"defaultValue": 1,
+			"unsigned": true,
 			"options": [
 				{
 					"label": "Stop playing",
@@ -256,20 +259,19 @@
 			"minValue": 0,
 			"maxValue": 500,
 			"defaultValue": 0,
-			"unsigned": true,
 			"readOnly": true
 		},
 		{
 			"#": "47",
 			"$import": "~/templates/master_template.json#base_options_nounit",
-			"label": "Short/Long Press Function of Button- And Button+",
+			"label": "Short/Long Press Function of Button- and Button+",
 			"options": [
 				{
-					"label": "Short --> Volume; Long --> Next sound",
+					"label": "Short --> volume; Long --> next sound",
 					"value": 0
 				},
 				{
-					"label": "Short --> Next sound; Long --> Volume",
+					"label": "Short --> next sound; Long --> volume",
 					"value": 1
 				}
 			]
@@ -296,7 +298,6 @@
 			"minValue": 0,
 			"maxValue": 1431655681,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Stop pairing",
@@ -318,9 +319,9 @@
 		}
 	],
 	"metadata": {
-		"inclusion": "Turn the primary controller of Z-Wave network into inclusion mode, short press the product’s Z-Wave button that you can find on the product's housing",
-		"exclusion": "Turn the primary controller of Z-Wave network into exclusion mode, short press the product’s Z-Wave button that you can find on the product's housing",
-		"reset": "Press and hold the Z-Wave button that you can find on the product's housing for 20 seconds and then release. This procedure should only be used when the primary controller is missing or inoperable",
+		"inclusion": "Short press the Z-Wave button.",
+		"exclusion": "Short press the Z-Wave button.",
+		"reset": "Press and hold the Z-Wave button for 20 seconds, then release.",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=MarketCertificationFiles/1445/Aeon%20Labs%20Garage%20Door%20Controller%20Gen5%20manual.pdf"
 	}
 }

@@ -18,32 +18,32 @@
 			"#": "1",
 			"$import": "~/templates/master_template.json#base_0-100_nounit",
 			"label": "Maximum Boiler Setpoint",
-			"unit": "°C",
 			"valueSize": 2,
+			"unit": "°C",
 			"readOnly": true
 		},
 		{
 			"#": "2",
 			"$import": "~/templates/master_template.json#base_0-100_nounit",
 			"label": "Minimum Boiler Setpoint",
-			"unit": "°C",
 			"valueSize": 2,
+			"unit": "°C",
 			"readOnly": true
 		},
 		{
 			"#": "3",
 			"$import": "~/templates/master_template.json#base_0-100_nounit",
 			"label": "Maximum DHW Setpoint",
-			"unit": "°C",
 			"valueSize": 2,
+			"unit": "°C",
 			"readOnly": true
 		},
 		{
 			"#": "4",
 			"$import": "~/templates/master_template.json#base_0-100_nounit",
 			"label": "Minimum DHW Setpoint",
-			"unit": "°C",
 			"valueSize": 2,
+			"unit": "°C",
 			"readOnly": true
 		},
 		{
@@ -68,8 +68,8 @@
 		}
 	],
 	"metadata": {
-		"inclusion": "By pressing the FUNCTIONS button for 8 seconds",
-		"exclusion": "By pressing the FUNCTIONS button for 8 seconds",
+		"inclusion": "Press and hold the FUNCTIONS button for 8 seconds.",
+		"exclusion": "Press and hold the FUNCTIONS button for 8 seconds.",
 		"manual": "https://www.myvirtuosohome.com/en/downloads/send/4-manuals/209-z-wave-interface-actuator-manual-opentherm-boilers.html"
 	}
 }

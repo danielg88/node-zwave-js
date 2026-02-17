@@ -37,13 +37,13 @@
 		},
 		{
 			"#": "3",
-			"label": "Pir Sensitivity",
+			"$purpose": "motion_sensitivity",
+			"label": "PIR Sensitivity",
 			"description": "Pir sensitivity settings.0 means disable the PIR motion.1 means the lowest sensitivity,99 means the highest sensitivity.high sensitivity means can detected long distance, but if there is more noise signal in the environment, it will re-trigger too frequency",
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 99,
 			"defaultValue": 80,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable the PIR motion",
@@ -67,7 +67,6 @@
 			"minValue": 1,
 			"maxValue": 100,
 			"defaultValue": 99,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable illumination check",
@@ -81,7 +80,6 @@
 			"description": "Operation mode. using bit to control.caution: the value is unsigned byte, the range is from 0x00 ~ 0xff. bit0: reserve. bit1: 1 means test mode,   0 means normal mode. bit2: disable the door/window  function. (1:disable, 0:enable) bit3: setting the temperature scale.  0: fahrenheit, 1:celsius bit4: disable the illumination report  after event triggered. (1:disable, 0:enable) bit5: disable the temperature report  after event triggered. (1:disable, 0:enable) bit6: reserve. bit7: disable the back key release into test mode.  (1:disable, 0:enable)",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -89,7 +87,7 @@
 					"value": 127
 				},
 				{
-					"label": "Bit0: reserve",
+					"label": "Bit0: Reserve",
 					"value": 1
 				},
 				{
@@ -97,27 +95,27 @@
 					"value": 2
 				},
 				{
-					"label": "Bit2: disable the door/window function.(1:disable, 0:enable)",
+					"label": "Bit2: Disable the door/window function.(1:Disable, 0:Enable)",
 					"value": 4
 				},
 				{
-					"label": "Bit3: setting the temperature scale. 0: fahrenheit, 1:celsius",
+					"label": "Bit3: Setting the temperature scale. 0: Fahrenheit, 1:Celsius",
 					"value": 8
 				},
 				{
-					"label": "Bit4: disable the illumination report after event triggered. (1:disable, 0:enable)",
+					"label": "Bit4: Disable the illumination report after event triggered. (1:Disable, 0:Enable)",
 					"value": 10
 				},
 				{
-					"label": "Bit5: disable the temperature report after event triggered. (1:disable, 0:enable)",
+					"label": "Bit5: Disable the temperature report after event triggered. (1:Disable, 0:Enable)",
 					"value": 20
 				},
 				{
-					"label": "Bit6: reserve",
+					"label": "Bit6: Reserve",
 					"value": 40
 				},
 				{
-					"label": "Bit7: disable the back key release into test mode. (1:disable, 0:enable)",
+					"label": "Bit7: Disable the back key release into test mode. (1:Disable, 0:Enable)",
 					"value": 80
 				}
 			]
@@ -125,10 +123,9 @@
 		{
 			"#": "6",
 			"label": "Mult- Sensor Function Switch",
-			"description": "Multisensor function switch. using bit to control.caution: the value is unsigned byte, the range is from 0x00 ~ 0xff.  bit0: disable magnetic integrate  illumination to turn on the lighting  nodes in the association group 2.  (1:disable, 0:enable) bit1: disable PIR integrate  illumination to turn on the lighting  nodes in the association group 2.  (1:disable, 0:enable) bit2: disable magnetic integrate PIR  to turn on the lighting nodes in the  association group 2. (1:disable,  0:enable) (default is disable) bit3: when bit2 is 0 (enable), are the  device and the lighting in the same  room? 0: in the same room(default),1: in the different room. bit4: disable delay 5 seconds to turn off the light, when door/window closed. (1:disable, 0:enable) bit5: disable auto turn off the light, after door/window opened to turn on the light. (1:disable, 0:enable) bit6: reserve. bit7: reserve",
+			"description": "Multisensor function switch. using bit to control.caution: the value is unsigned byte, the range is from 0x00 ~ 0xff.  bit0: disable magnetic integrate  illumination to turn on the lighting  nodes in the association group 2.  (1:disable, 0:enable) bit1: disable PIR integrate  illumination to turn on the lighting  nodes in the association group 2.  (1:disable, 0:enable) bit2: disable magnetic integrate PIR  to turn on the lighting nodes in the  association group 2. (1:disable,  0:enable) (default is disable) bit3: when bit2 is 0 (enable), are the  device and the lighting in the same  room? 0: in the same room,1: in the different room. bit4: disable delay 5 seconds to turn off the light, when door/window closed. (1:disable, 0:enable) bit5: disable auto turn off the light, after door/window opened to turn on the light. (1:disable, 0:enable) bit6: reserve. bit7: reserve",
 			"valueSize": 1,
 			"defaultValue": 4,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -136,35 +133,35 @@
 					"value": 127
 				},
 				{
-					"label": "Bit0: disable magnetic integrate illumination to turn on the lighting nodes in the association group 2. (1:disable, 0:enable)",
+					"label": "Bit0: Disable magnetic integrate illumination to turn on the lighting nodes in the association group 2. (1:Disable, 0:Enable)",
 					"value": 1
 				},
 				{
-					"label": "Bit1: disable PIR integrate illumination to turn on the lighting nodes in the association group 2. (1:disable, 0:enable)",
+					"label": "Bit1: Disable PIR integrate illumination to turn on the lighting nodes in the association group 2. (1:Disable, 0:Enable)",
 					"value": 2
 				},
 				{
-					"label": "Bit2: disable magnetic integrate pir",
+					"label": "Bit2: Disable magnetic integrate PIR",
 					"value": 4
 				},
 				{
-					"label": "Bit3: when bit2 is 0 (enable), are the device and the lighting in the same room? 0: in the same room(default),1: in the different room",
+					"label": "Bit3: When bit2 is 0 (Enable), are the device and the lighting in the same room? 0: In the same room,1: In the different room",
 					"value": 8
 				},
 				{
-					"label": "Bit4: disable delay 5 seconds to turn off the light, when door/window closed.(1:disable, 0:enable)",
+					"label": "Bit4: Disable delay 5 seconds to turn off the light, when door/window closed.(1:Disable, 0:Enable)",
 					"value": 10
 				},
 				{
-					"label": "Bit5: disable auto turn off the light, after door/window opened to turn on the light.(1:disable, 0:enable)",
+					"label": "Bit5: Disable auto turn off the light, after door/window opened to turn on the light.(1:Disable, 0:Enable)",
 					"value": 20
 				},
 				{
-					"label": "Bit6: reserve",
+					"label": "Bit6: Reserve",
 					"value": 40
 				},
 				{
-					"label": "Bit7: reserve",
+					"label": "Bit7: Reserve",
 					"value": 80
 				}
 			]
@@ -172,10 +169,9 @@
 		{
 			"#": "7",
 			"label": "Customer Function",
-			"description": "Customer function switch, using bit control.caution: the value is unsigned byte, the range is from 0x00 ~ 0xff.  bit0: reserve. bit1: enable sending motion off report. (0:disable, 1:enable) bit2: enable PIR super sensitivity mode. (0:disable, 1:enable) bit3: disable send out basic off after door closed. (1:disable, 0:enable) bit4: notification type,  0: using notification report.  1: using sensor binary report. bit5: disable multi cc in auto report. (1:disable, 0:enable) bit6: disable to report battery state when the device triggered.(1:disable, 0:enable) bit7: reserve",
+			"description": "Customer function switch, using bit control.caution: the value is unsigned byte, the range is from 0x00 ~ 0xff.  bit0: reserve. bit1: enable sending motion off report. (0:disable, 1:enable) bit2: enable PIR super sensitivity mode. (0:disable, 1:enable) bit3: disable send out basic off after door closed. (1:disable, 0:enable) bit4: notification type,  0: using notification report.  1: using Binary Sensor report. bit5: disable multi cc in auto report. (1:disable, 0:enable) bit6: disable to report battery state when the device triggered.(1:disable, 0:enable) bit7: reserve",
 			"valueSize": 1,
 			"defaultValue": 4,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -183,42 +179,43 @@
 					"value": 127
 				},
 				{
-					"label": "Bit0: reserve",
+					"label": "Bit0: Reserve",
 					"value": 1
 				},
 				{
-					"label": "Bit1: enable sending motion off report. (0:disable, 1:enable)",
+					"label": "Bit1: Enable sending motion off report. (0:Disable, 1:Enable)",
 					"value": 2
 				},
 				{
-					"label": "Bit2: enable PIR super sensitivity mode. (0:disable, 1:enable)",
+					"label": "Bit2: Enable PIR super sensitivity mode. (0:Disable, 1:Enable)",
 					"value": 4
 				},
 				{
-					"label": "Bit3: disable send out basic off after door closed. (1:disable,0:enable)",
+					"label": "Bit3: Disable send out basic off after door closed. (1:Disable,0:Enable)",
 					"value": 8
 				},
 				{
-					"label": "Bit4: notification type, 0: using notification report. 1: using sensor binary report",
+					"label": "Bit4: Notification type, 0: Using Notification Report. 1: Using Binary Sensor Report",
 					"value": 10
 				},
 				{
-					"label": "Bit5: disable multi cc in auto report. (1:disable, 0:enable)",
+					"label": "Bit5: Disable multi cc in auto report. (1:Disable, 0:Enable)",
 					"value": 20
 				},
 				{
-					"label": "Bit6: disable to report battery state when the device triggered.(1:disable, 0:enable)",
+					"label": "Bit6: Disable to report battery state when the device triggered.(1:Disable, 0:Enable)",
 					"value": 40
 				},
 				{
-					"label": "Bit7: reserve",
+					"label": "Bit7: Reserve",
 					"value": 80
 				}
 			]
 		},
 		{
 			"#": "8",
-			"label": "Pir Re- Detect Interval Time",
+			"$purpose": "motion_retrigger_interval",
+			"label": "PIR Re- Detect Interval Time",
 			"description": "Default tick is 3 (24 seconds)",
 			"valueSize": 1,
 			"unit": "seconds",
@@ -296,8 +293,7 @@
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 1,
-			"defaultValue": 1,
-			"unsigned": true
+			"defaultValue": 1
 		},
 		{
 			"#": "22",
@@ -306,14 +302,13 @@
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 1,
-			"defaultValue": 0,
-			"unsigned": true
+			"defaultValue": 0
 		}
 	],
 	"metadata": {
-		"inclusion": "There are two tamper keys in the device, one is in the back side, another is in the front side. Both of them can add, remove, reset or association from Z-Wave network.\nTo add into a Z-Wave network: \n1. Have Z-Wave Controller entered inclusion mode.\n2. Pressing tamper key three times within 1.5 seconds to enter the inclusion mode.\n3. After add successful, the device will wake to receive the setting command from Z-Wave Controller about 20 seconds",
-		"exclusion": "There are two tamper keys in the device, one is in the back side, another is in the front side. Both of them can add, remove, reset or association from Z-Wave network.\nTo remove the device from a Z-Wave network: \n1. Have Z-Wave Controller entered exclusion mode.\n2. Pressing tamper key three times within 1.5 seconds to enter the exclusion mode.\nNode ID has been excluded",
-		"reset": "There are two tamper keys in the device, one is in the back side, another is in the front side. Both of them can add, remove, reset or association from Z-Wave network.\nTo reset the device: \nNotice: Use this procedure only in the event that the primary controller is lost or otherwise inoperable.\n1. Pressing tamper key four times within 1.5 seconds and do not release the tamper key in the 4th pressed, and the LED will light ON.\n2. After 3 seconds the LED will turn OFF, after that within 2 seconds, release the tamper key. If successful, the LED will light ON one second. Otherwise, the LED will flash once.\n3. IDs are excluded and all settings will reset to factory default",
+		"inclusion": "Press any tamper key three times within 1.5 seconds.",
+		"exclusion": "Press any tamper key three times within 1.5 seconds.",
+		"reset": "1. Press and hold any tamper key four times within 1.5 seconds, keeping it held on the 4th press\n2. Wait for the LED to light up for 3 seconds, then turn off\n3. Release the tamper key within 2 seconds after the LED turns off",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=MarketCertificationFiles/2625/Manual.pdf"
 	}
 }

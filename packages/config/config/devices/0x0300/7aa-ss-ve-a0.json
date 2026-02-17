@@ -31,7 +31,6 @@
 			"label": "Magnetic Field Range",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -51,8 +50,7 @@
 			"unit": "µT",
 			"minValue": 1,
 			"maxValue": 192000,
-			"defaultValue": 640,
-			"unsigned": true
+			"defaultValue": 640
 		},
 		{
 			"#": "3",
@@ -61,18 +59,17 @@
 			"unit": "µT",
 			"minValue": 1,
 			"maxValue": 89600,
-			"defaultValue": 200,
-			"unsigned": true
+			"defaultValue": 200
 		},
 		{
 			"#": "10",
+			"$purpose": "reporting_threshold.low_battery",
 			"label": "Low Battery Threshold",
 			"valueSize": 1,
 			"unit": "%",
 			"minValue": 5,
 			"maxValue": 50,
-			"defaultValue": 10,
-			"unsigned": true
+			"defaultValue": 10
 		},
 		{
 			"#": "14",
@@ -92,13 +89,13 @@
 		},
 		{
 			"#": "21",
+			"$purpose": "reporting_interval.temperature",
 			"label": "Temperature Reporting Interval",
 			"valueSize": 1,
 			"unit": "minutes",
 			"minValue": 15,
 			"maxValue": 127,
-			"defaultValue": 15,
-			"unsigned": true
+			"defaultValue": 15
 		},
 		{
 			"#": "254",
@@ -109,7 +106,7 @@
 	"metadata": {
 		"inclusion": "1. Power on your Door Sensor, set your Z-Wave controller into add/inclusion mode.\n2. Trigger this action\n3. LED will flash green during the inclusion, and then solid green for 2 seconds to indicate the inclusion is successful, otherwise the LED will solid red for 2 seconds in which you need to repeat the process form step 2",
 		"exclusion": "1. Power on your Door Sensor, and let the Z-Wave primary controller into remove/exclusion mode.\n2. Trigger this action.\n3. LED will flash red during the exclusion, and then solid red for 2 seconds to indicate that the exclusion is successful, otherwise the LED will solid green for 2 seconds in which you need to repeat the process form step 2.",
-		"reset": "LED will blink red faster and faster within 5 seconds and then keep solid red until the button is released. Device will reset itself to factory default by sending a “Device Reset Locally Notification” to gateway when the button is released.",
+		"reset": "LED will blink red faster and faster within 5 seconds and then keep solid red until the button is released. Device will reset itself to factory default by sending a 'Device Reset Locally Notification' to gateway when the button is released.",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=product_documents/4298/zwave700%20DW%20sensor%207AA-SS-VE-A0%20user%20manual-20210910.pdf"
 	}
 }

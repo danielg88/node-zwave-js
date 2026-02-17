@@ -42,6 +42,7 @@
 		{
 			"#": "3",
 			"$if": "firmwareVersion <= 1.255",
+			"$purpose": "timer.auto_off",
 			"label": "Auto Turn-Off Timer Duration",
 			"description": "Set the number of seconds to automatically turn off switch once it has been turned on (0 to disable).",
 			"valueSize": 2,
@@ -75,28 +76,28 @@
 			"#": "7[0x01]",
 			"$if": "firmwareVersion >= 2.0",
 			"$import": "~/templates/master_template.json#base_enable_disable",
-			"label": "Control Group 2 With Physical Switch",
+			"label": "Control Group 2 with Physical Switch",
 			"defaultValue": 1
 		},
 		{
 			"#": "7[0x02]",
 			"$if": "firmwareVersion >= 2.0",
 			"$import": "~/templates/master_template.json#base_enable_disable",
-			"label": "Control Group 2 With Connected 3-Way Switch",
+			"label": "Control Group 2 with Connected 3-Way Switch",
 			"defaultValue": 1
 		},
 		{
 			"#": "7[0x04]",
 			"$if": "firmwareVersion >= 2.0",
 			"$import": "~/templates/master_template.json#base_enable_disable",
-			"label": "Control Group 2 With Z-Wave Commands",
+			"label": "Control Group 2 with Z-Wave Commands",
 			"defaultValue": 1
 		},
 		{
 			"#": "7[0x08]",
 			"$if": "firmwareVersion >= 2.0",
 			"$import": "~/templates/master_template.json#base_enable_disable",
-			"label": "Control Group 2 With On/Off Timers",
+			"label": "Control Group 2 with On/Off Timers",
 			"defaultValue": 1
 		},
 		{
@@ -120,9 +121,9 @@
 		}
 	],
 	"metadata": {
-		"inclusion": "1. Initiate inclusion mode on the Z-Wave hub.\n2. Tap the upper paddle of the switch 3 times quickly. The LED indicators will blink to signal communication and remain on for 2 seconds to confirm inclusion",
-		"exclusion": "1. Initiate exclusion mode on the Z-Wave hub.\n2. Tap the lower paddle on the switch 3 times quickly\n3. Your hub will confirm exclusion and the device will disappear from your controller's device list",
-		"reset": "1. Tap-tap-tap’n’hold the upper paddle for at least 10 seconds. The LED indicator will flash to confirm successful reset.",
+		"inclusion": "Tap the upper paddle 3 times quickly. The LED indicators will blink to signal communication and remain on for 2 seconds to confirm inclusion.",
+		"exclusion": "Tap the lower paddle 3 times quickly. The LED indicator will flash to confirm exclusion.",
+		"reset": "Tap-tap-tap'n'hold the upper paddle for at least 10 seconds. The LED indicator will flash to confirm successful reset.",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=MarketCertificationFiles/3147/zooz-z-wave-plus-s2-on-off-switch-zen26-manual.pdf"
 	}
 }

@@ -16,6 +16,22 @@ on:
   merge_group:
     types: [checks_requested]
 
+  # Allows other workflows to publish packages with OICD
+  workflow_call:
+    inputs:
+      action:
+        description: 'Action to perform (e.g. publish-config)'
+        required: true
+        type: string
+      version:
+        description: 'Version to publish the packages with'
+        required: true
+        type: string
+
+permissions:
+  id-token: write # Required for publishing with OICD
+  contents: write # Required for creating releases
+
 # Cancel previous PR/branch runs when a new commit is pushed
 concurrency:
   group: 'test-and-release-${{ github.ref }}'
@@ -31,14 +47,15 @@ env:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_call'
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [18] # This should be LTS
+        node-version: [22] # This should be LTS
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v6
 
     - name: Prepare testing environment
       uses: ./.github/actions/prepare-env
@@ -47,9 +64,7 @@ jobs:
         githubToken: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Compile TypeScript code
-      run: |
-        # yarn clean $TURBO_FLAGS
-        yarn build $TURBO_FLAGS
+      run: yarn build $TURBO_FLAGS
 
     - name: Save Turbo Cache between jobs
       uses: ./.github/actions/build-cache-upload
@@ -58,16 +73,17 @@ jobs:
 
   # Makes sure that the published packages can be require'd without issues in a production environment
   test-packages:
+    if: github.event_name != 'workflow_call'
     needs: [build]
 
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [18] # This should be LTS
+        node-version: [22] # This should be LTS
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v6
 
     - name: Restore Turbo Cache from previous jobs
       uses: ./.github/actions/build-cache-download
@@ -85,8 +101,10 @@ jobs:
     # I'd love to use yalc or something for this, but it doesn't use yarn pack to pack the tarballs
     # so we need to fake the install
     - name: Import main entry points for each package
+      id: monopack
       run: |
         TMP_DIR=$(mktemp -d)
+        echo TMP_DIR=$TMP_DIR >> $GITHUB_OUTPUT
 
         echo "Re-creating a production environment..."
         yarn monopack --target "$TMP_DIR/.tarballs" --no-version
@@ -94,8 +112,30 @@ jobs:
 
         npm init -y
         npm i .tarballs/zwave-js.tgz
+        # bindings-browser is not automatically installed
+        npm i .tarballs/zwave-js-bindings-browser.tgz
 
-        echo "Testing entry points..."
+        echo "Testing ESM entry points..."
+        # Now all entrypoints should work
+        node -e '(async () => { await import("zwave-js") })()'
+        node -e '(async () => { await import("@zwave-js/cc") })()'
+        node -e '(async () => { await import("@zwave-js/config") })()'
+        node -e '(async () => { await import("@zwave-js/core") })()'
+        node -e '(async () => { await import("@zwave-js/host") })()'
+        node -e '(async () => { await import("@zwave-js/nvmedit") })()'
+        node -e '(async () => { await import("@zwave-js/serial") })()'
+        node -e '(async () => { await import("@zwave-js/shared") })()'
+        node -e '(async () => { await import("@zwave-js/testing") })()'
+        node -e '(async () => { await import("zwave-js/safe") })()'
+        node -e '(async () => { await import("@zwave-js/cc/safe") })()'
+        node -e '(async () => { await import("@zwave-js/config/safe") })()'
+        node -e '(async () => { await import("@zwave-js/core/safe") })()'
+        node -e '(async () => { await import("@zwave-js/nvmedit/safe") })()'
+        node -e '(async () => { await import("@zwave-js/serial/safe") })()'
+        node -e '(async () => { await import("@zwave-js/shared/safe") })()'
+        node -e '(async () => { await import("@zwave-js/bindings-browser/fs") })()'
+
+        echo "Testing CJS entry points..."
         # Now all entrypoints should work
         node -e 'require("zwave-js")'
         node -e 'require("@zwave-js/cc")'
@@ -110,27 +150,41 @@ jobs:
         node -e 'require("@zwave-js/cc/safe")'
         node -e 'require("@zwave-js/config/safe")'
         node -e 'require("@zwave-js/core/safe")'
-        node -e 'require("@zwave-js/host/safe")'
         node -e 'require("@zwave-js/nvmedit/safe")'
         node -e 'require("@zwave-js/serial/safe")'
         node -e 'require("@zwave-js/shared/safe")'
 
+        echo "Testing version exports..."
+        node -e 'assert.equal(require("@zwave-js/config").PACKAGE_VERSION, require("@zwave-js/config/package.json").version)'
+        node -e 'assert.equal(require("zwave-js").libVersion, require("zwave-js/package.json").version)'
+        node -e 'assert.equal(require("zwave-js").libName, require("zwave-js/package.json").name)'
+
+        echo "Doing spot checks for some exports"
+        node -e 'assert.equal(typeof require("@zwave-js/core").randomBytes, "function")'
+
+    # Test if bundling for the browser is supported yet
+    - name: Are we browser yet?
+      continue-on-error: true
+      env:
+        TMP_DIR: ${{ steps.monopack.outputs.TMP_DIR }}
+      run: |
+        cd $TMP_DIR
+        npm i -D esbuild
+        echo "import 'zwave-js'" > test.mjs
+        npx esbuild test.mjs --bundle --format=esm --outdir=build --sourcemap --target=es2022 --platform=browser --analyze=verbose --external:node:crypto
+        
   # ===================
 
   lint:
-    needs: [build]
-
+    if: github.event_name != 'workflow_call'
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [18] # This should be LTS
+        node-version: [22] # This should be LTS
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
-
-    - name: Restore Turbo Cache from previous jobs
-      uses: ./.github/actions/build-cache-download
+      uses: actions/checkout@v6
 
     - name: Prepare testing environment
       uses: ./.github/actions/prepare-env
@@ -166,7 +220,7 @@ jobs:
         failure() &&
         github.event_name == 'pull_request' &&
         steps.lint.outputs.changed == 'true'
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v6
       with:
         name: lint-fix
         path: fix.patch
@@ -174,19 +228,15 @@ jobs:
   # ===================
 
   lint-zwave:
-    needs: [build]
-
+    if: github.event_name != 'workflow_call'
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [18] # This should be LTS
+        node-version: [22] # This should be LTS
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
-
-    - name: Restore Turbo Cache from previous jobs
-      uses: ./.github/actions/build-cache-download
+      uses: actions/checkout@v6
 
     - name: Prepare testing environment
       uses: ./.github/actions/prepare-env
@@ -195,25 +245,24 @@ jobs:
         githubToken: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Lint config files and Z-Wave specifics
-      run: yarn run lint:zwave $TURBO_FLAGS
+      # Disable log prefix, so GitHub recognizes annotations in the output
+      run: yarn run lint:zwave $TURBO_FLAGS --log-prefix=none
 
   # ===================
   # Runs unit tests on all supported node versions and OSes
   unit-tests:
-    needs: [build]
-
+    if: github.event_name != 'workflow_call'
+    name: "Unit tests: ${{ matrix.os }}, Node.js ${{ matrix.node-version }} (part ${{ matrix.shard }})"
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        node-version: [18, 20]
+        node-version: [20, 22]
         os: [ubuntu-latest]
+        shard: [1/4, 2/4, 3/4, 4/4]
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
-
-    - name: Restore Turbo Cache from previous jobs
-      uses: ./.github/actions/build-cache-download
+      uses: actions/checkout@v6
 
     - name: Prepare testing environment
       uses: ./.github/actions/prepare-env
@@ -221,10 +270,48 @@ jobs:
         node-version: ${{ matrix.node-version }}
         githubToken: ${{ secrets.GITHUB_TOKEN }}
 
-    - name: Run component tests
-      run: yarn run test:ci $TURBO_FLAGS
-      env:
-        CI: true
+    # # For pull requests, only run tests for changed files
+    # - name: Run component tests (changes)
+    #   if: github.event_name == 'pull_request'
+    #   run: |
+    #     git fetch origin ${{ github.event.pull_request.base.ref }} --depth=1
+    #     yarn run test:dirty --resolve --base origin/${{ github.event.pull_request.base.ref }}
+
+    # For all other events, especially on master and releases, run the full test suite
+    # Run the full test suite on master, release branches and tags
+    - name: Run component tests (full)
+      # if: github.event_name != 'pull_request'
+      run: yarn run test:ts --shard ${{ matrix.shard }}
+
+  # ===================
+  # Test if the transformers are working
+  test-transformers:
+    if: github.event_name != 'workflow_call'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        node-version: [20, 22]
+        os: [ubuntu-latest]
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v6
+
+    - name: Prepare testing environment
+      uses: ./.github/actions/prepare-env
+      with:
+        node-version: ${{ matrix.node-version }}
+        githubToken: ${{ secrets.GITHUB_TOKEN }}
+
+    # Transformer tests need their dependencies to be compiled
+    - name: Compile test dependencies
+      run: |
+        yarn workspace @zwave-js/shared run build
+        yarn workspace @zwave-js/core run build
+
+    # For pull requests, only run tests for changed files
+    - name: Test transformers
+      run: yarn workspace @zwave-js/transformers run test:ts
 
   # # ===================
   # # This job checks if a PR changes the public API surface
@@ -238,11 +325,11 @@ jobs:
   #   runs-on: ubuntu-latest
   #   strategy:
   #     matrix:
-  #       node-version: [18] # This should be LTS
+  #       node-version: [22] # This should be LTS
 
   #   steps:
   #   - name: Checkout code
-  #     uses: actions/checkout@v3
+  #     uses: actions/checkout@v6
 
   #   - name: Restore Turbo Cache from previous jobs
   #     uses: ./.github/actions/build-cache-download
@@ -277,22 +364,21 @@ jobs:
   gh-cc-table:
     name: Update CC implementation status
     # Only run for master branch and don't run in forks
-    if: github.repository == 'zwave-js/node-zwave-js' && github.ref == 'refs/heads/master' && github.event_name == 'push'
-
-    needs: [build]
+    if: |
+      github.event_name != 'workflow_call' &&
+      github.repository == 'zwave-js/zwave-js' &&
+      github.ref == 'refs/heads/master' &&
+      github.event_name == 'push'
 
     runs-on: ubuntu-latest
 
     strategy:
       matrix:
-        node-version: [18] # This should be LTS
+        node-version: [22] # This should be LTS
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
-
-    - name: Restore Turbo Cache from previous jobs
-      uses: ./.github/actions/build-cache-download
+      uses: actions/checkout@v6
 
     - name: Prepare testing environment
       uses: ./.github/actions/prepare-env
@@ -300,37 +386,35 @@ jobs:
         node-version: ${{ matrix.node-version }}
         githubToken: ${{ secrets.GITHUB_TOKEN }}
 
-    - name: Compile TypeScript code
-      run: yarn build $TURBO_FLAGS
-
     - name: Update CC table # (maybe)
-      uses: ./.github/actions/gh-cc-table
+      uses: actions/github-script@v8
       with:
-        githubToken: ${{ secrets.BOT_TOKEN }}
-      env:
-        CI: true
+        github-token: ${{secrets.BOT_TOKEN}}
+        result-encoding: string
+        script: |
+          const main = require(`${process.env.GITHUB_WORKSPACE}/.github/action-scripts/updateCCImplementationOverview.cjs`);
+          return main({github, context});
 
   # ===================
 
   generate-overview:
     name: Update toLogEntry overview
     # Only run for master branch and don't run in forks
-    if: github.repository == 'zwave-js/node-zwave-js' && github.ref == 'refs/heads/master' && github.event_name == 'push'
-
-    needs: [build]
+    if: |
+      github.event_name != 'workflow_call' &&
+      github.repository == 'zwave-js/zwave-js' &&
+      github.ref == 'refs/heads/master' &&
+      github.event_name == 'push'
 
     runs-on: ubuntu-latest
 
     strategy:
       matrix:
-        node-version: [18] # This should be LTS
+        node-version: [22] # This should be LTS
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
-
-    - name: Restore Turbo Cache from previous jobs
-      uses: ./.github/actions/build-cache-download
+      uses: actions/checkout@v6
 
     - name: Prepare testing environment
       uses: ./.github/actions/prepare-env
@@ -338,55 +422,14 @@ jobs:
         node-version: ${{ matrix.node-version }}
         githubToken: ${{ secrets.GITHUB_TOKEN }}
 
-    - name: Compile TypeScript code
-      run: yarn build $TURBO_FLAGS
-
     - name: Update overview
-      uses: ./.github/actions/toLogEntry
+      uses: actions/github-script@v8
       with:
-        githubToken: ${{ secrets.BOT_TOKEN }}
-      env:
-        CI: true
-
-  # # Generate coverage reports when the unit tests have succeeded
-  # coverage:
-  #   # Trigger this step only on pushes, because the job often fails for pull requests
-  #   if: |
-  #     contains(github.event.head_commit.message, '[skip ci]') == false &&
-  #     github.event_name == 'push'
-
-  #   needs: [unit-tests]
-
-  #   runs-on: ubuntu-latest
-  #   strategy:
-  #     matrix:
-  #       node-version: [18] # This should be LTS
-
-  #   steps:
-  #   - name: Checkout code
-  #     uses: actions/checkout@v3
-
-  #   - name: Use Node.js ${{ matrix.node-version }}
-  #     uses: actions/setup-node@v3
-  #     with:
-  #       node-version: ${{ matrix.node-version }}
-  #       cache: 'yarn'
-
-  #   - name: Install dependencies
-  #     run: yarn install --immutable
-
-  #   # Compilation is necessary, or the tests won't run
-  #   - name: Compile TypeScript code
-  #     run: yarn run build
-
-  #   - name: Generate coverage
-  #     run: yarn run coverage:ci
-  #     env:
-  #       CI: true
-  #   - name: Upload to Coveralls
-  #     uses: coverallsapp/github-action@master
-  #     with:
-  #       github-token: ${{ secrets.GITHUB_TOKEN }}
+        github-token: ${{secrets.BOT_TOKEN}}
+        result-encoding: string
+        script: |
+          const main = require(`${process.env.GITHUB_WORKSPACE}/.github/action-scripts/updateToLogEntryOverview.cjs`);
+          return main({github, context});
 
   # ===================
 
@@ -394,20 +437,27 @@ jobs:
   deploy:
     # Trigger this step only when a commit on any branch is tagged with a version number
     if: |
+      github.event_name != 'workflow_call' &&
       github.actor == 'AlCalzone' &&
       github.event_name == 'push' &&
       startsWith(github.ref, 'refs/tags/v')
 
-    needs: [lint, lint-zwave, unit-tests, test-packages]
+    needs:
+      - build
+      - lint
+      - lint-zwave
+      - unit-tests
+      - test-transformers
+      - test-packages
 
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [18] # This should be LTS
+        node-version: [22] # This should be LTS
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v6
 
     - name: Restore Turbo Cache from previous jobs
       uses: ./.github/actions/build-cache-download
@@ -441,13 +491,11 @@ jobs:
       env:
         TAG: ${{ steps.extract_release.outputs.TAG }}
       run: |
-        yarn config set npmAuthToken "${{ secrets.NPM_TOKEN }}"
-        yarn npm whoami
-        yarn workspaces foreach -vti --no-private npm publish --tolerate-republish $TAG
+        yarn workspaces foreach --all -vti --no-private npm publish --tolerate-republish $TAG
 
 
     - name: Create Github Release
-      uses: softprops/action-gh-release@v1
+      uses: softprops/action-gh-release@v2
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
@@ -471,3 +519,36 @@ jobs:
     #     sentry-cli releases set-commits $SENTRY_VERSION --auto
     #     sentry-cli releases files $SENTRY_VERSION upload-sourcemaps ./packages/*/build
     #     sentry-cli releases finalize $SENTRY_VERSION
+
+  # ===================
+
+  # Publishes nightly config updates triggered by the nightly-config-publish workflow
+  publish-config:
+    # Only run when called from another workflow with action=publish-config
+    if: github.event_name == 'workflow_call' && inputs.action == 'publish-config'
+
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [22] # This should be LTS
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v6
+
+    - name: Prepare testing environment
+      uses: ./.github/actions/prepare-env
+      with:
+        node-version: ${{ matrix.node-version }}
+        githubToken: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Run a fresh build
+      run: yarn build
+
+    - name: Apply version to @zwave-js/config
+      run: |
+        yarn workspace "@zwave-js/config" version "${{ inputs.version }}" --deferred
+        yarn version apply --all
+
+    - name: Publish @zwave-js/config to npm
+      run: yarn workspace "@zwave-js/config" -vi npm publish --tag nightly

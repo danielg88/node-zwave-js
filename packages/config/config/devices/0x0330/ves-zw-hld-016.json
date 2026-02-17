@@ -11,7 +11,7 @@
 	],
 	"firmwareVersion": {
 		"min": "2.2.5",
-		"max": "2.4"
+		"max": "2.4.6"
 	},
 	"paramInformation": [
 		{
@@ -37,7 +37,6 @@
 			"valueSize": 1,
 			"defaultValue": 0,
 			"allowManualEntry": false,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Momentary",
@@ -51,13 +50,14 @@
 		},
 		{
 			"#": "10",
+			"$purpose": "reporting_threshold.power",
 			"label": "Power Change Report Threshold",
-			"unit": "W",
 			"valueSize": 1,
+			"unit": "W",
 			"minValue": 0,
 			"maxValue": 255,
-			"unsigned": true,
 			"defaultValue": 5,
+			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -67,13 +67,14 @@
 		},
 		{
 			"#": "11",
+			"$purpose": "reporting_threshold.current",
 			"label": "Current Change Report Threshold",
-			"unit": "0.1 A",
 			"valueSize": 1,
+			"unit": "0.1 A",
 			"minValue": 0,
 			"maxValue": 255,
-			"unsigned": true,
 			"defaultValue": 1,
+			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -83,13 +84,14 @@
 		},
 		{
 			"#": "12",
+			"$purpose": "reporting_threshold.voltage",
 			"label": "Voltage Change Report Threshold",
-			"unit": "V",
 			"valueSize": 1,
+			"unit": "V",
 			"minValue": 0,
 			"maxValue": 255,
-			"unsigned": true,
 			"defaultValue": 1,
+			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -100,11 +102,10 @@
 		{
 			"#": "13",
 			"label": "Energy/Power/Voltage/Current Report Interval",
-			"unit": "seconds",
 			"valueSize": 4,
+			"unit": "seconds",
 			"minValue": 0,
 			"maxValue": 2678400,
-			"unsigned": true,
 			"defaultValue": 1800,
 			"options": [
 				{

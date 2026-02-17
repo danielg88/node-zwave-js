@@ -34,7 +34,8 @@
 		},
 		{
 			"#": "2",
-			"label": "Temperature offset",
+			"$purpose": "calibration.temperature",
+			"label": "Temperature Offset",
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 50,
@@ -42,29 +43,32 @@
 		},
 		{
 			"#": "3",
+			"$purpose": "reporting_threshold.humidity",
 			"label": "Humidity",
 			"description": "Configure Relative Humidity",
-			"unit": "%",
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 1,
 			"maxValue": 50,
 			"defaultValue": 10
 		},
 		{
 			"#": "4",
+			"$purpose": "reporting_threshold.brightness",
 			"label": "Light Sensor",
-			"unit": "%",
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 1,
 			"maxValue": 50,
 			"defaultValue": 10
 		},
 		{
 			"#": "5",
+			"$purpose": "motion_retrigger_interval",
 			"label": "Trigger Interval",
 			"description": "Set the trigger interval for motion sensor re-activation.",
-			"unit": "minutes",
 			"valueSize": 1,
+			"unit": "minutes",
 			"minValue": 1,
 			"maxValue": 255,
 			"defaultValue": 3,
@@ -72,6 +76,7 @@
 		},
 		{
 			"#": "6",
+			"$purpose": "motion_sensitivity",
 			"label": "Motion Sensor Sensitivity",
 			"description": "Adjust sensitivity of the motion sensor.",
 			"valueSize": 1,
@@ -79,38 +84,38 @@
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "highest",
+					"label": "Highest",
 					"value": 1
 				},
 				{
-					"label": "higher",
+					"label": "Higher",
 					"value": 2
 				},
 				{
-					"label": "high",
+					"label": "High",
 					"value": 3
 				},
 				{
-					"label": "normal",
+					"label": "Normal",
 					"value": 4
 				},
 				{
-					"label": "low",
+					"label": "Low",
 					"value": 5
 				},
 				{
-					"label": "lower",
+					"label": "Lower",
 					"value": 6
 				},
 				{
-					"label": "lowest",
+					"label": "Lowest",
 					"value": 7
 				}
 			]
 		},
 		{
 			"#": "7",
-			"label": "LED indicator mode",
+			"label": "LED Indicator Mode",
 			"valueSize": 1,
 			"defaultValue": 3,
 			"allowManualEntry": false,
@@ -120,21 +125,21 @@
 					"value": 1
 				},
 				{
-					"label": "Pulsing Temperature, Flashing Motion",
+					"label": "Pulsing temperature, flashing motion",
 					"value": 2
 				},
 				{
-					"label": "Flashing Temperature and Motion",
+					"label": "Flashing temperature and motion",
 					"value": 3
 				}
 			]
 		}
 	],
 	"metadata": {
-		"inclusion": "To add the ZP3111 to the Z-Wave network (inclusion), place the Z-Wave primary controller into inclusion mode. Press the Program Switch of ZP3111 for sending the NIF. After sending NIF, Z-Wave will send the auto inclusion, otherwise, ZP3111 will go to sleep after 20 seconds.",
-		"exclusion": "To remove the ZP3111 from the Z-Wave network (exclusion), place the Z-Wave primary controller into “exclusion” mode, and following its instruction to delete the ZP3111 to the controller. Press the Program Switch of ZP3111 once to be excluded.",
-		"reset": "Remove cover to trigger tamper switch, LED flash once & send out Alarm Report. Press Program Switch 10 times within 10 seconds, ZP3111 will send the “Device Reset Locally Notification” command and reset to the factory default. (Remark: This is to be used only in the case of primary controller being inoperable or otherwise unavailable.)",
-		"wakeup": "Press the Programm Switch once.",
+		"inclusion": "Press the program switch once.",
+		"exclusion": "Press the program switch once.",
+		"reset": "1. Remove cover to trigger tamper switch.\n2. Press program switch 10 times within 10 seconds.",
+		"wakeup": "Press the program switch once.",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=MarketCertificationFiles/2479/ZP3111-5_R2_20170316.pdf"
 	}
 }

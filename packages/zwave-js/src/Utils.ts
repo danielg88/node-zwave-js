@@ -1,19 +1,20 @@
 export {
-	QRCodeVersion,
-	extractFirmware,
-	guessFirmwareFileFormat,
-	parseQRCodeString,
-	rssiToString,
-} from "@zwave-js/core";
-export type {
-	Firmware,
-	FirmwareFileFormat,
 	ProtocolDataRate,
 	ProtocolType,
 	ProtocolVersion,
 	Protocols,
-	QRProvisioningInformation,
+	QRCodeVersion,
 	RouteProtocolDataRate,
+	extractFirmware,
+	guessFirmwareFileFormat,
+	parseQRCodeString,
+	rssiToString,
+	tryUnzipFirmwareFile,
+} from "@zwave-js/core";
+export type {
+	Firmware,
+	FirmwareFileFormat,
+	QRProvisioningInformation,
 	protocolDataRateToString,
 } from "@zwave-js/core";
 export {
@@ -21,13 +22,12 @@ export {
 	formatId,
 	getEnumMemberName,
 	num2hex,
-} from "@zwave-js/shared/safe";
-export { createDefaultBehaviors as createDefaultMockControllerBehaviors } from "./lib/controller/MockControllerBehaviors";
+} from "@zwave-js/shared";
+export { driverPresets } from "./lib/driver/ZWaveOptions.js";
 export {
 	formatLifelineHealthCheckRound,
 	formatLifelineHealthCheckSummary,
 	formatRouteHealthCheckRound,
 	formatRouteHealthCheckSummary,
 	healthCheckRatingToWord,
-} from "./lib/node/HealthCheck";
-export { createDefaultBehaviors as createDefaultMockNodeBehaviors } from "./lib/node/MockNodeBehaviors";
+} from "./lib/node/HealthCheck.js";

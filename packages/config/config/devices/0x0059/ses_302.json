@@ -2,7 +2,7 @@
 	"manufacturer": "Secure Meters (UK) Ltd.",
 	"manufacturerId": "0x0059",
 	"label": "SES 302",
-	"description": "Temperature sensor",
+	"description": "Temperature Sensor",
 	"devices": [
 		{
 			"productType": "0x000d",
@@ -25,9 +25,10 @@
 			"paramInformation": [
 				{
 					"#": "1",
+					"$purpose": "reporting_threshold.temperature",
 					"label": "Temperature Reporting Threshold",
-					"unit": "0.1 °C",
 					"valueSize": 1,
+					"unit": "0.1 °C",
 					"minValue": 0,
 					"maxValue": 255,
 					"defaultValue": 0,
@@ -35,9 +36,10 @@
 				},
 				{
 					"#": "2",
+					"$purpose": "reporting_interval.temperature",
 					"label": "Temperature Reporting Interval",
-					"unit": "minutes",
 					"valueSize": 1,
+					"unit": "minutes",
 					"minValue": 0,
 					"maxValue": 255,
 					"defaultValue": 5,

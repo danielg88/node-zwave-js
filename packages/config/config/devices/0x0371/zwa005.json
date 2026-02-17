@@ -54,23 +54,22 @@
 		},
 		{
 			"#": "2",
+			"$purpose": "motion_clear_delay",
 			"label": "Motion Clear Time",
 			"valueSize": 2,
 			"unit": "seconds",
 			"minValue": 1,
 			"maxValue": 32767,
-			"defaultValue": 240,
-			"unsigned": true
+			"defaultValue": 240
 		},
 		{
 			"#": "3",
+			"$purpose": "motion_sensitivity",
 			"label": "Motion Sensitivity",
-			"description": "Allowable range: 1-11",
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 11,
 			"defaultValue": 11,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Motion sensor disabled",
@@ -87,7 +86,6 @@
 			"label": "Send Basic Set to Associated Nodes",
 			"valueSize": 1,
 			"defaultValue": 3,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -110,10 +108,9 @@
 		},
 		{
 			"#": "6",
-			"label": "Basic Set Value For Group 2",
+			"label": "Basic Set Value for Group 2",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -192,33 +189,33 @@
 		},
 		{
 			"#": "21",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Change Threshold",
 			"valueSize": 2,
 			"unit": "0.1 °(C/F)",
 			"minValue": 0,
 			"maxValue": 250,
-			"defaultValue": 20,
-			"unsigned": true
+			"defaultValue": 20
 		},
 		{
 			"#": "22",
+			"$purpose": "reporting_threshold.brightness",
 			"label": "Light Intensity Change Threshold",
 			"valueSize": 2,
 			"unit": "lux",
 			"minValue": 0,
 			"maxValue": 10000,
-			"defaultValue": 100,
-			"unsigned": true
+			"defaultValue": 100
 		},
 		{
 			"#": "23",
+			"$purpose": "reporting_interval.temperature",
 			"label": "Timed Temperature Report Interval",
 			"valueSize": 2,
 			"unit": "seconds",
 			"minValue": 1,
 			"maxValue": 32767,
-			"defaultValue": 3600,
-			"unsigned": true
+			"defaultValue": 3600
 		},
 		{
 			"#": "24",
@@ -226,6 +223,7 @@
 		},
 		{
 			"#": "30",
+			"$purpose": "calibration.temperature",
 			"label": "Temperature Offset Value",
 			"valueSize": 2,
 			"unit": "0.1 °(C/F)",
@@ -235,6 +233,7 @@
 		},
 		{
 			"#": "31",
+			"$purpose": "calibration.brightness",
 			"label": "Light Intensity Offset Value",
 			"valueSize": 2,
 			"unit": "lux",
@@ -248,13 +247,12 @@
 			"valueSize": 2,
 			"minValue": 1,
 			"maxValue": 32767,
-			"defaultValue": 1024,
-			"unsigned": true
+			"defaultValue": 1024
 		}
 	],
 	"metadata": {
-		"inclusion": "Press once TriSensor’s Action Button. If it is the first installation, the yellow LED will keep solid until whole network processing is complete. If successful, the LED will flash white -> green -> white -> green, after 2 seconds finished. If failed, the yellow LED lasts for 30 seconds, then the green LED flashes once.\nIf it is the S2 encryption network, please enter the first 5 digits of DSK.",
-		"exclusion": "Press once TriSensor’s Action Button, the Purple LED will keep solid until whole network processing is complete. If the exclusion is successful, the LED will flash white -> green ->white -> green and then LED will pulse a blue. If failed, the yellow LED lasts for 30 seconds, then the green LED flashes once",
+		"inclusion": "Press once TriSensor's Action Button. If it is the first installation, the yellow LED will keep solid until whole network processing is complete. If successful, the LED will flash white -> green -> white -> green, after 2 seconds finished. If failed, the yellow LED lasts for 30 seconds, then the green LED flashes once.\nIf it is the S2 encryption network, please enter the first 5 digits of DSK.",
+		"exclusion": "Press once TriSensor's Action Button, the Purple LED will keep solid until whole network processing is complete. If the exclusion is successful, the LED will flash white -> green ->white -> green and then LED will pulse a blue. If failed, the yellow LED lasts for 30 seconds, then the green LED flashes once",
 		"reset": "1. Power up the device. \n2. Press and hold the button for 15s until Red LED is blinking,then release the button\nNote: Please use this procedure only when the network primary controller is missing or otherwise inoperable",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=MarketCertificationFiles/2898/TriSensor%20user%20manual%2020180416.pdf"
 	}

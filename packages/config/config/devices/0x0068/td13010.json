@@ -2,7 +2,7 @@
 	"manufacturer": "Good Way Technology Co., Ltd.",
 	"manufacturerId": "0x0068",
 	"label": "TD13010",
-	"description": "In-wall switch",
+	"description": "In-Wall Switch",
 	"devices": [
 		{
 			"productType": "0x0003",
@@ -23,7 +23,6 @@
 			"minValue": 0,
 			"maxValue": 32767,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -39,7 +38,6 @@
 			"minValue": 0,
 			"maxValue": 32767,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -69,11 +67,10 @@
 			"#": "5",
 			"label": "Power Reporting On Power Change",
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 0,
 			"maxValue": 100,
 			"defaultValue": 10,
-			"unit": "%",
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -83,14 +80,14 @@
 		},
 		{
 			"#": "6",
-			"label": "Watts Auto-report Period",
-			"description": "Allowable range: 60-32767",
+			"label": "Watts Auto-Report Period",
 			"valueSize": 2,
 			"unit": "seconds",
-			"minValue": 0,
-			"maxValue": 32767,
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [60, 32767] }
+			],
 			"defaultValue": 300,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -100,14 +97,14 @@
 		},
 		{
 			"#": "7",
-			"label": "Kwh Auto-report Period",
-			"description": "Allowable range: 60-32767",
+			"label": "Kwh Auto-Report Period",
 			"valueSize": 2,
 			"unit": "seconds",
-			"minValue": 0,
-			"maxValue": 32767,
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [60, 32767] }
+			],
 			"defaultValue": 3600,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -123,7 +120,6 @@
 			"minValue": 0,
 			"maxValue": 32767,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -139,7 +135,6 @@
 			"minValue": 0,
 			"maxValue": 32767,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -149,9 +144,9 @@
 		}
 	],
 	"metadata": {
-		"inclusion": "Include/Exclude Button - Inclusion/exclusion, press 3 times in 2 seconds",
-		"exclusion": "Include/Exclude Button - Inclusion/exclusion, press 3 times in 2 seconds",
-		"reset": "Press the pairing button 3 times in 2 seconds and press and hold the pairing button for more than 5 seconds at the 3rd time.\nThe module is excluded and restores to factory default setting.\nThen the module will be in auto-inclusion mode for 2 minutes.\nPlease use this procedure only when the network primary controller is missing or otherwise inoperable.\n\nThe Device Reset Locally Command Class is used to notify central controllers that a Z-Wave device is resetting its network specific parameters.",
+		"inclusion": "Press the pairing button 3 times within 2 seconds.",
+		"exclusion": "Press the pairing button 3 times within 2 seconds.",
+		"reset": "Press the pairing button 3 times within 2 seconds, then press and hold the pairing button for more than 5 seconds on the 3rd press. The device will enter auto-inclusion mode for 2 minutes after reset.",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=MarketCertificationFiles/2948/TD13010Z1_Manual_V2.0_20180601.pdf"
 	}
 }

@@ -1,25 +1,35 @@
 import {
 	type AssociationAddress,
 	AssociationCC,
+	type AssociationCheckResult,
 	type AssociationGroup,
 	ECDHProfiles,
 	FLiRS2WakeUpTime,
+	type FirmwareUpdateOptions,
 	type FirmwareUpdateResult,
 	InclusionControllerCCComplete,
-	InclusionControllerCCInitiate,
+	type InclusionControllerCCInitiate,
 	InclusionControllerStatus,
 	InclusionControllerStep,
 	KEXFailType,
 	KEXSchemes,
 	ManufacturerSpecificCCValues,
 	MultiChannelAssociationCC,
+	Powerlevel,
 	Security2CCKEXFail,
+	Security2CCKEXGet,
+	type Security2CCKEXReport,
 	Security2CCKEXSet,
 	Security2CCNetworkKeyGet,
+	Security2CCNetworkKeyReport,
 	Security2CCNetworkKeyVerify,
 	Security2CCPublicKeyReport,
 	Security2CCTransferEnd,
 	Security2Command,
+	SecurityCCNetworkKeySet,
+	SecurityCCNonceGet,
+	SecurityCCSchemeGet,
+	SecurityCCSchemeInherit,
 	VersionCCValues,
 	VersionCommand,
 	ZWaveProtocolCCAssignReturnRoute,
@@ -29,257 +39,127 @@ import {
 	inclusionTimeouts,
 	utils as ccUtils,
 } from "@zwave-js/cc";
+import type { IndicatorObject } from "@zwave-js/cc/IndicatorCC";
 import {
+	BasicDeviceClass,
+	type CCId,
 	CommandClasses,
+	type ControllerCapabilities,
+	ControllerRole,
 	ControllerStatus,
 	EMPTY_ROUTE,
 	type Firmware,
+	LongRangeChannel,
 	MAX_NODES,
 	type MaybeNotKnown,
 	type MaybeUnknown,
 	NODE_ID_BROADCAST,
+	NODE_ID_BROADCAST_LR,
 	NOT_KNOWN,
 	NodeIDType,
 	NodeType,
 	type ProtocolDataRate,
 	ProtocolType,
+	Protocols,
 	RFRegion,
+	type RFRegionInfo,
 	type RSSI,
 	type Route,
 	RouteKind,
 	SecurityClass,
-	type SinglecastCC,
+	SecurityManager,
+	SecurityManager2,
+	type SerialApiInitData,
 	TransmitStatus,
 	UNKNOWN_STATE,
+	type UnknownZWaveChipType,
 	ValueDB,
+	type ZWaveApiVersion,
 	type ZWaveDataRate,
 	ZWaveError,
 	ZWaveErrorCodes,
+	ZWaveLibraryTypes,
 	authHomeIdFromDSK,
 	averageRSSI,
 	computePRK,
-	decodeX25519KeyDER,
+	deriveSharedECDHSecret,
 	deriveTempKeys,
 	dskFromString,
 	dskToString,
-	encodeX25519KeyDERSPKI,
+	generateECDHKeyPair,
+	getChipTypeAndVersion,
+	getHighestSecurityClass,
+	getLegalPowerlevelLR,
+	getLegalPowerlevelMesh,
 	indexDBsByNode,
 	isEmptyRoute,
+	isLongRangeNodeId,
 	isValidDSK,
 	isZWaveError,
 	nwiHomeIdFromDSK,
+	parseBitMask,
+	sdkVersionGt,
+	sdkVersionGte,
+	sdkVersionLt,
+	sdkVersionLte,
 	securityClassIsS2,
 	securityClassOrder,
 } from "@zwave-js/core";
-import { migrateNVM } from "@zwave-js/nvmedit";
 import {
-	type BootloaderChunk,
-	BootloaderChunkType,
+	BufferedNVMReader,
+	type MigrateNVMOptions,
+	NVM3,
+	NVM3Adapter,
+	NVM500,
+	NVM500Adapter,
+	type NVMAdapter,
+	migrateNVM,
+} from "@zwave-js/nvmedit";
+import {
 	FunctionType,
 	type Message,
 	type SuccessIndicator,
-	XModemMessageHeaders,
 } from "@zwave-js/serial";
-import {
-	Mixin,
-	type ReadonlyObjectKeyMap,
-	type ReadonlyThrowingMap,
-	type ThrowingMap,
-	TypedEventEmitter,
-	createThrowingMap,
-	flatMap,
-	getEnumMemberName,
-	getErrorMessage,
-	num2hex,
-	pick,
-} from "@zwave-js/shared";
-import { distinct } from "alcalzone-shared/arrays";
-import { wait } from "alcalzone-shared/async";
-import {
-	type DeferredPromise,
-	createDeferredPromise,
-} from "alcalzone-shared/deferred-promise";
-import { roundTo } from "alcalzone-shared/math";
-import { isObject } from "alcalzone-shared/typeguards";
-import crypto from "node:crypto";
-import util from "node:util";
-import type { Driver } from "../driver/Driver";
-import { cacheKeyUtils, cacheKeys } from "../driver/NetworkCache";
-import type { StatisticsEventCallbacks } from "../driver/Statistics";
-import { DeviceClass } from "../node/DeviceClass";
-import { ZWaveNode } from "../node/Node";
-import { VirtualNode } from "../node/VirtualNode";
-import {
-	InterviewStage,
-	type LifelineRoutes,
-	NodeStatus,
-} from "../node/_Types";
-import { type ZWaveApiVersion, ZWaveLibraryTypes } from "../serialapi/_Types";
-import {
-	type ApplicationUpdateRequest,
-	ApplicationUpdateRequestNodeAdded,
-	ApplicationUpdateRequestNodeInfoReceived,
-	ApplicationUpdateRequestNodeRemoved,
-	ApplicationUpdateRequestSmartStartHomeIDReceived,
-} from "../serialapi/application/ApplicationUpdateRequest";
-import {
-	ShutdownRequest,
-	type ShutdownResponse,
-} from "../serialapi/application/ShutdownMessages";
-import {
-	GetControllerCapabilitiesRequest,
-	type GetControllerCapabilitiesResponse,
-} from "../serialapi/capability/GetControllerCapabilitiesMessages";
-import {
-	GetControllerVersionRequest,
-	type GetControllerVersionResponse,
-} from "../serialapi/capability/GetControllerVersionMessages";
-import {
-	GetProtocolVersionRequest,
-	type GetProtocolVersionResponse,
-} from "../serialapi/capability/GetProtocolVersionMessages";
-import {
-	GetSerialApiCapabilitiesRequest,
-	type GetSerialApiCapabilitiesResponse,
-} from "../serialapi/capability/GetSerialApiCapabilitiesMessages";
-import {
-	GetSerialApiInitDataRequest,
-	type GetSerialApiInitDataResponse,
-} from "../serialapi/capability/GetSerialApiInitDataMessages";
-import { HardResetRequest } from "../serialapi/capability/HardResetRequest";
-import {
-	SerialAPISetupCommand,
-	SerialAPISetup_CommandUnsupportedResponse,
-	SerialAPISetup_GetLRMaximumPayloadSizeRequest,
-	type SerialAPISetup_GetLRMaximumPayloadSizeResponse,
-	SerialAPISetup_GetMaximumPayloadSizeRequest,
-	type SerialAPISetup_GetMaximumPayloadSizeResponse,
-	SerialAPISetup_GetPowerlevel16BitRequest,
-	type SerialAPISetup_GetPowerlevel16BitResponse,
-	SerialAPISetup_GetPowerlevelRequest,
-	type SerialAPISetup_GetPowerlevelResponse,
-	SerialAPISetup_GetRFRegionRequest,
-	type SerialAPISetup_GetRFRegionResponse,
-	SerialAPISetup_GetSupportedCommandsRequest,
-	type SerialAPISetup_GetSupportedCommandsResponse,
-	SerialAPISetup_SetNodeIDTypeRequest,
-	type SerialAPISetup_SetNodeIDTypeResponse,
-	SerialAPISetup_SetPowerlevel16BitRequest,
-	type SerialAPISetup_SetPowerlevel16BitResponse,
-	SerialAPISetup_SetPowerlevelRequest,
-	type SerialAPISetup_SetPowerlevelResponse,
-	SerialAPISetup_SetRFRegionRequest,
-	type SerialAPISetup_SetRFRegionResponse,
-	SerialAPISetup_SetTXStatusReportRequest,
-	type SerialAPISetup_SetTXStatusReportResponse,
-} from "../serialapi/capability/SerialAPISetupMessages";
-import { SetApplicationNodeInformationRequest } from "../serialapi/capability/SetApplicationNodeInformationRequest";
-import {
-	GetControllerIdRequest,
-	type GetControllerIdResponse,
-} from "../serialapi/memory/GetControllerIdMessages";
-import {
-	GetBackgroundRSSIRequest,
-	type GetBackgroundRSSIResponse,
-} from "../serialapi/misc/GetBackgroundRSSIMessages";
-import {
-	SetRFReceiveModeRequest,
-	type SetRFReceiveModeResponse,
-} from "../serialapi/misc/SetRFReceiveModeMessages";
-import {
-	SetSerialApiTimeoutsRequest,
-	type SetSerialApiTimeoutsResponse,
-} from "../serialapi/misc/SetSerialApiTimeoutsMessages";
 import {
 	AddNodeDSKToNetworkRequest,
 	AddNodeStatus,
 	AddNodeToNetworkRequest,
-	type AddNodeToNetworkRequestStatusReport,
+	AddNodeToNetworkRequestStatusReport,
 	AddNodeType,
-	EnableSmartStartListenRequest,
-	computeNeighborDiscoveryTimeout,
-} from "../serialapi/network-mgmt/AddNodeToNetworkRequest";
-import { AssignPriorityReturnRouteRequest } from "../serialapi/network-mgmt/AssignPriorityReturnRouteMessages";
-import {
+	type ApplicationUpdateRequest,
+	ApplicationUpdateRequestNodeAdded,
+	ApplicationUpdateRequestNodeInfoReceived,
+	ApplicationUpdateRequestNodeRemoved,
+	ApplicationUpdateRequestSUCIdChanged,
+	ApplicationUpdateRequestSmartStartHomeIDReceived,
+	ApplicationUpdateRequestSmartStartLongRangeHomeIDReceived,
+	AssignPriorityReturnRouteRequest,
 	AssignPrioritySUCReturnRouteRequest,
 	type AssignPrioritySUCReturnRouteRequestTransmitReport,
-} from "../serialapi/network-mgmt/AssignPrioritySUCReturnRouteMessages";
-import {
 	AssignReturnRouteRequest,
 	type AssignReturnRouteRequestTransmitReport,
-} from "../serialapi/network-mgmt/AssignReturnRouteMessages";
-import {
 	AssignSUCReturnRouteRequest,
-	type AssignSUCReturnRouteRequestTransmitReport,
-} from "../serialapi/network-mgmt/AssignSUCReturnRouteMessages";
-import {
+	AssignSUCReturnRouteRequestTransmitReport,
 	DeleteReturnRouteRequest,
 	type DeleteReturnRouteRequestTransmitReport,
-} from "../serialapi/network-mgmt/DeleteReturnRouteMessages";
-import {
 	DeleteSUCReturnRouteRequest,
-	type DeleteSUCReturnRouteRequestTransmitReport,
-} from "../serialapi/network-mgmt/DeleteSUCReturnRouteMessages";
-import {
-	GetPriorityRouteRequest,
-	type GetPriorityRouteResponse,
-} from "../serialapi/network-mgmt/GetPriorityRouteMessages";
-import {
-	GetRoutingInfoRequest,
-	type GetRoutingInfoResponse,
-} from "../serialapi/network-mgmt/GetRoutingInfoMessages";
-import {
-	GetSUCNodeIdRequest,
-	type GetSUCNodeIdResponse,
-} from "../serialapi/network-mgmt/GetSUCNodeIdMessages";
-import {
-	IsFailedNodeRequest,
-	type IsFailedNodeResponse,
-} from "../serialapi/network-mgmt/IsFailedNodeMessages";
-import {
-	RemoveFailedNodeRequest,
-	type RemoveFailedNodeRequestStatusReport,
-	RemoveFailedNodeResponse,
-	RemoveFailedNodeStartFlags,
-	RemoveFailedNodeStatus,
-} from "../serialapi/network-mgmt/RemoveFailedNodeMessages";
-import {
-	RemoveNodeFromNetworkRequest,
-	type RemoveNodeFromNetworkRequestStatusReport,
-	RemoveNodeStatus,
-	RemoveNodeType,
-} from "../serialapi/network-mgmt/RemoveNodeFromNetworkRequest";
-import {
-	ReplaceFailedNodeRequest,
-	type ReplaceFailedNodeRequestStatusReport,
-	type ReplaceFailedNodeResponse,
-	ReplaceFailedNodeStartFlags,
-	ReplaceFailedNodeStatus,
-} from "../serialapi/network-mgmt/ReplaceFailedNodeRequest";
-import {
-	NodeNeighborUpdateStatus,
-	type RequestNodeNeighborUpdateReport,
-	RequestNodeNeighborUpdateRequest,
-} from "../serialapi/network-mgmt/RequestNodeNeighborUpdateMessages";
-import { SetPriorityRouteRequest } from "../serialapi/network-mgmt/SetPriorityRouteMessages";
-import { SetSUCNodeIdRequest } from "../serialapi/network-mgmt/SetSUCNodeIDMessages";
-import {
+	DeleteSUCReturnRouteRequestTransmitReport,
+	EnableSmartStartListenRequest,
 	ExtNVMReadLongBufferRequest,
 	type ExtNVMReadLongBufferResponse,
-} from "../serialapi/nvm/ExtNVMReadLongBufferMessages";
-import {
 	ExtNVMReadLongByteRequest,
 	type ExtNVMReadLongByteResponse,
-} from "../serialapi/nvm/ExtNVMReadLongByteMessages";
-import {
 	ExtNVMWriteLongBufferRequest,
 	type ExtNVMWriteLongBufferResponse,
-} from "../serialapi/nvm/ExtNVMWriteLongBufferMessages";
-import {
 	ExtNVMWriteLongByteRequest,
 	type ExtNVMWriteLongByteResponse,
-} from "../serialapi/nvm/ExtNVMWriteLongByteMessages";
-import {
+	ExtendedNVMOperationStatus,
+	ExtendedNVMOperationsCloseRequest,
+	ExtendedNVMOperationsCommand,
+	ExtendedNVMOperationsOpenRequest,
+	ExtendedNVMOperationsReadRequest,
+	type ExtendedNVMOperationsResponse,
+	ExtendedNVMOperationsWriteRequest,
 	FirmwareUpdateNVM_GetNewImageRequest,
 	type FirmwareUpdateNVM_GetNewImageResponse,
 	FirmwareUpdateNVM_InitRequest,
@@ -292,69 +172,207 @@ import {
 	type FirmwareUpdateNVM_UpdateCRC16Response,
 	FirmwareUpdateNVM_WriteRequest,
 	type FirmwareUpdateNVM_WriteResponse,
-} from "../serialapi/nvm/FirmwareUpdateNVMMessages";
-import {
+	GetBackgroundRSSIRequest,
+	type GetBackgroundRSSIResponse,
+	GetControllerCapabilitiesRequest,
+	type GetControllerCapabilitiesResponse,
+	GetControllerIdRequest,
+	type GetControllerIdResponse,
+	GetControllerVersionRequest,
+	type GetControllerVersionResponse,
+	GetLongRangeChannelRequest,
+	type GetLongRangeChannelResponse,
+	GetLongRangeNodesRequest,
+	type GetLongRangeNodesResponse,
 	GetNVMIdRequest,
 	type GetNVMIdResponse,
+	GetPriorityRouteRequest,
+	type GetPriorityRouteResponse,
+	GetProtocolVersionRequest,
+	type GetProtocolVersionResponse,
+	GetRoutingInfoRequest,
+	type GetRoutingInfoResponse,
+	GetSUCNodeIdRequest,
+	type GetSUCNodeIdResponse,
+	GetSerialApiCapabilitiesRequest,
+	type GetSerialApiCapabilitiesResponse,
+	GetSerialApiInitDataRequest,
+	type GetSerialApiInitDataResponse,
+	HardResetRequest,
+	IsFailedNodeRequest,
+	type IsFailedNodeResponse,
+	LearnModeIntent,
+	LearnModeStatus,
 	type NVMId,
-	nvmSizeToBufferSize,
-} from "../serialapi/nvm/GetNVMIdMessages";
-import {
 	NVMOperationStatus,
 	NVMOperationsCloseRequest,
 	NVMOperationsOpenRequest,
 	NVMOperationsReadRequest,
 	type NVMOperationsResponse,
 	NVMOperationsWriteRequest,
-} from "../serialapi/nvm/NVMOperationsMessages";
-import type { TransmitReport } from "../serialapi/transport/SendDataShared";
+	NodeNeighborUpdateStatus,
+	RemoveFailedNodeRequest,
+	type RemoveFailedNodeRequestStatusReport,
+	RemoveFailedNodeResponse,
+	RemoveFailedNodeStartFlags,
+	RemoveFailedNodeStatus,
+	RemoveNodeFromNetworkRequest,
+	RemoveNodeFromNetworkRequestStatusReport,
+	RemoveNodeStatus,
+	RemoveNodeType,
+	ReplaceFailedNodeRequest,
+	ReplaceFailedNodeRequestStatusReport,
+	type ReplaceFailedNodeResponse,
+	ReplaceFailedNodeStartFlags,
+	ReplaceFailedNodeStatus,
+	type RequestNodeNeighborUpdateReport,
+	RequestNodeNeighborUpdateRequest,
+	SerialAPISetupCommand,
+	SerialAPISetup_CommandUnsupportedResponse,
+	SerialAPISetup_GetLongRangeMaximumPayloadSizeRequest,
+	type SerialAPISetup_GetLongRangeMaximumPayloadSizeResponse,
+	SerialAPISetup_GetLongRangeMaximumTxPowerRequest,
+	type SerialAPISetup_GetLongRangeMaximumTxPowerResponse,
+	SerialAPISetup_GetMaximumPayloadSizeRequest,
+	type SerialAPISetup_GetMaximumPayloadSizeResponse,
+	SerialAPISetup_GetPowerlevel16BitRequest,
+	type SerialAPISetup_GetPowerlevel16BitResponse,
+	SerialAPISetup_GetPowerlevelRequest,
+	type SerialAPISetup_GetPowerlevelResponse,
+	SerialAPISetup_GetRFRegionRequest,
+	type SerialAPISetup_GetRFRegionResponse,
+	SerialAPISetup_GetRegionInfoRequest,
+	type SerialAPISetup_GetRegionInfoResponse,
+	SerialAPISetup_GetSupportedCommandsRequest,
+	type SerialAPISetup_GetSupportedCommandsResponse,
+	SerialAPISetup_GetSupportedRegionsRequest,
+	type SerialAPISetup_GetSupportedRegionsResponse,
+	SerialAPISetup_SetLongRangeMaximumTxPowerRequest,
+	type SerialAPISetup_SetLongRangeMaximumTxPowerResponse,
+	SerialAPISetup_SetNodeIDTypeRequest,
+	type SerialAPISetup_SetNodeIDTypeResponse,
+	SerialAPISetup_SetPowerlevel16BitRequest,
+	type SerialAPISetup_SetPowerlevel16BitResponse,
+	SerialAPISetup_SetPowerlevelRequest,
+	type SerialAPISetup_SetPowerlevelResponse,
+	SerialAPISetup_SetRFRegionRequest,
+	type SerialAPISetup_SetRFRegionResponse,
+	SerialAPISetup_SetTXStatusReportRequest,
+	type SerialAPISetup_SetTXStatusReportResponse,
+	SetApplicationNodeInformationRequest,
+	type SetLearnModeCallback,
+	SetLearnModeRequest,
+	SetLongRangeChannelRequest,
+	type SetLongRangeChannelResponse,
+	SetPriorityRouteRequest,
+	SetRFReceiveModeRequest,
+	type SetRFReceiveModeResponse,
+	SetSUCNodeIdRequest,
+	SetSerialApiTimeoutsRequest,
+	type SetSerialApiTimeoutsResponse,
+	ShutdownRequest,
+	type ShutdownResponse,
+	StartWatchdogRequest,
+	StopWatchdogRequest,
+	type TransmitReport,
+	computeNeighborDiscoveryTimeout,
+	nvmSizeToBufferSize,
+} from "@zwave-js/serial/serialapi";
+import {
+	Bytes,
+	type BytesView,
+	Mixin,
+	ObjectKeyMap,
+	type ReadonlyObjectKeyMap,
+	type ReadonlyThrowingMap,
+	type ThrowingMap,
+	TypedEventTarget,
+	areUint8ArraysEqual,
+	cloneDeep,
+	createThrowingMap,
+	getEnumMemberName,
+	getErrorMessage,
+	noop,
+	num2hex,
+	pick,
+} from "@zwave-js/shared";
+import { waitFor } from "@zwave-js/waddle";
+import { distinct } from "alcalzone-shared/arrays";
+import { wait } from "alcalzone-shared/async";
+import {
+	type DeferredPromise,
+	createDeferredPromise,
+} from "alcalzone-shared/deferred-promise";
+import { isObject } from "alcalzone-shared/typeguards";
+import type { Driver } from "../driver/Driver.js";
+import { cacheKeyUtils, cacheKeys } from "../driver/NetworkCache.js";
+import type { StatisticsEventCallbacks } from "../driver/Statistics.js";
+import { type TaskBuilder, TaskPriority } from "../driver/Task.js";
+import { DeviceClass } from "../node/DeviceClass.js";
+import { ZWaveNode } from "../node/Node.js";
+import { VirtualNode } from "../node/VirtualNode.js";
+import {
+	InterviewStage,
+	type LifelineRoutes,
+	NodeStatus,
+} from "../node/_Types.js";
 import {
 	type ControllerStatistics,
 	ControllerStatisticsHost,
-} from "./ControllerStatistics";
-import { ZWaveFeature, minFeatureVersions } from "./Features";
+} from "./ControllerStatistics.js";
+import { ZWaveFeature, minFeatureVersions } from "./Features.js";
 import {
 	downloadFirmwareUpdate,
-	getAvailableFirmwareUpdates,
-} from "./FirmwareUpdateService";
+	getAvailableFirmwareUpdatesBulk,
+} from "./FirmwareUpdateService.js";
 import {
 	type ExclusionOptions,
 	ExclusionStrategy,
 	type FoundNode,
+	type InclusionGrant,
 	type InclusionOptions,
 	type InclusionOptionsInternal,
 	type InclusionResult,
 	InclusionState,
 	InclusionStrategy,
 	type InclusionUserCallbacks,
+	type JoinNetworkOptions,
+	JoinNetworkResult,
+	JoinNetworkStrategy,
+	type JoinNetworkUserCallbacks,
+	LeaveNetworkResult,
 	type PlannedProvisioningEntry,
 	ProvisioningEntryStatus,
 	RemoveNodeReason,
 	type ReplaceNodeOptions,
 	SecurityBootstrapFailure,
 	type SmartStartProvisioningEntry,
-} from "./Inclusion";
-import { determineNIF } from "./NodeInformationFrame";
-import type { UnknownZWaveChipType } from "./ZWaveChipTypes";
-import { protocolVersionToSDKVersion } from "./ZWaveSDKVersions";
+} from "./Inclusion.js";
+import { SerialNVMIO500, SerialNVMIO700 } from "./NVMIO.js";
+import { determineNIF } from "./NodeInformationFrame.js";
 import {
-	type ControllerFirmwareUpdateProgress,
-	type ControllerFirmwareUpdateResult,
-	ControllerFirmwareUpdateStatus,
-	type FirmwareUpdateDeviceID,
-	type FirmwareUpdateInfo,
-	type GetFirmwareUpdatesOptions,
-	type RebuildRoutesOptions,
-	type RebuildRoutesStatus,
-	type SDKVersion,
-} from "./_Types";
+	type ControllerProprietary,
+	getControllerProprietary,
+} from "./Proprietary.js";
+import {
+	type ProxyInclusionMachine,
+	type ProxyInclusionMachineInput,
+	createProxyInclusionMachine,
+} from "./ProxyInclusionMachine.js";
+import { protocolVersionToSDKVersion } from "./ZWaveSDKVersions.js";
+import type {
+	FirmwareUpdateDeviceID,
+	FirmwareUpdateInfo,
+	GetFirmwareUpdatesOptions,
+	RebuildRoutesOptions,
+	RebuildRoutesStatus,
+	SDKVersion,
+} from "./_Types.js";
 import {
 	assertProvisioningEntry,
-	sdkVersionGt,
-	sdkVersionGte,
-	sdkVersionLt,
-	sdkVersionLte,
-} from "./utils";
+	getInitial500SeriesNVMBackupChunkSize,
+	isRebuildRoutesTask,
+} from "./utils.js";
 
 // Strongly type the event emitter events
 interface ControllerEventCallbacks
@@ -362,24 +380,24 @@ interface ControllerEventCallbacks
 {
 	"inclusion failed": () => void;
 	"exclusion failed": () => void;
-	"inclusion started": (secure: boolean, strategy: InclusionStrategy) => void;
+	"inclusion started": (strategy: InclusionStrategy) => void;
 	"exclusion started": () => void;
 	"inclusion stopped": () => void;
 	"exclusion stopped": () => void;
+	"inclusion state changed": (state: InclusionState) => void;
 	"node found": (node: FoundNode) => void;
 	"node added": (node: ZWaveNode, result: InclusionResult) => void;
 	"node removed": (node: ZWaveNode, reason: RemoveNodeReason) => void;
+	"network found": (homeId: number, ownNodeId: number) => void;
+	"joining network failed": () => void;
+	"network joined": () => void;
+	"network left": () => void;
+	"leaving network failed": () => void;
 	"rebuild routes progress": (
 		progress: ReadonlyMap<number, RebuildRoutesStatus>,
 	) => void;
 	"rebuild routes done": (
 		result: ReadonlyMap<number, RebuildRoutesStatus>,
-	) => void;
-	"firmware update progress": (
-		progress: ControllerFirmwareUpdateProgress,
-	) => void;
-	"firmware update finished": (
-		result: ControllerFirmwareUpdateResult,
 	) => void;
 	identify: (node: ZWaveNode) => void;
 	"status changed": (status: ControllerStatus) => void;
@@ -387,19 +405,17 @@ interface ControllerEventCallbacks
 
 export type ControllerEvents = Extract<keyof ControllerEventCallbacks, string>;
 
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface ZWaveController extends ControllerStatisticsHost {}
 
 @Mixin([ControllerStatisticsHost])
 export class ZWaveController
-	extends TypedEventEmitter<ControllerEventCallbacks>
+	extends TypedEventTarget<ControllerEventCallbacks>
 {
 	/** @internal */
-	public constructor(
-		private readonly driver: Driver,
-		bootloaderOnly: boolean = false,
-	) {
+	public constructor(driver: Driver) {
 		super();
+
+		this.driver = driver;
 
 		this._nodes = createThrowingMap((nodeId) => {
 			throw new ZWaveError(
@@ -409,23 +425,14 @@ export class ZWaveController
 			);
 		});
 
-		// Limit interaction with the controller in bootloader-only mode
-		if (bootloaderOnly) return;
-
 		// register message handlers
 		driver.registerRequestHandler(
-			FunctionType.AddNodeToNetwork,
-			this.handleAddNodeStatusReport.bind(this),
-		);
-		driver.registerRequestHandler(
-			FunctionType.RemoveNodeFromNetwork,
-			this.handleRemoveNodeStatusReport.bind(this),
-		);
-		driver.registerRequestHandler(
-			FunctionType.ReplaceFailedNode,
-			this.handleReplaceNodeStatusReport.bind(this),
+			FunctionType.SetLearnMode,
+			this.handleLearnModeCallback.bind(this),
 		);
 	}
+
+	private readonly driver: Driver;
 
 	private _type: MaybeNotKnown<ZWaveLibraryTypes>;
 	public get type(): MaybeNotKnown<ZWaveLibraryTypes> {
@@ -464,12 +471,39 @@ export class ZWaveController
 		return this._ownNodeId;
 	}
 
-	private _isPrimary: MaybeNotKnown<boolean>;
-	public get isPrimary(): MaybeNotKnown<boolean> {
-		return this._isPrimary;
+	private _dsk: BytesView | undefined;
+	/**
+	 * The device specific key (DSK) of the controller in binary format.
+	 */
+	public async getDSK(): Promise<BytesView> {
+		if (this._dsk == undefined) {
+			const { publicKey } = await this.driver
+				.getLearnModeAuthenticatedKeyPair();
+			this._dsk = publicKey.subarray(0, 16);
+		}
+		return this._dsk;
 	}
 
+	/** @deprecated Use {@link role} instead */
+	public get isPrimary(): MaybeNotKnown<boolean> {
+		switch (this.role) {
+			case NOT_KNOWN:
+				return NOT_KNOWN;
+			case ControllerRole.Primary:
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	// This seems odd, but isPrimary comes from the Serial API init data command,
+	// while isSecondary comes from the GetControllerCapabilities command. They don't really do what their name implies
+	// and sometimes contradict each other...
+	private _isPrimary: MaybeNotKnown<boolean>;
+	private _isSecondary: MaybeNotKnown<boolean>;
+
 	private _isUsingHomeIdFromOtherNetwork: MaybeNotKnown<boolean>;
+	/** @deprecated Use {@link role} instead */
 	public get isUsingHomeIdFromOtherNetwork(): MaybeNotKnown<boolean> {
 		return this._isUsingHomeIdFromOtherNetwork;
 	}
@@ -480,6 +514,7 @@ export class ZWaveController
 	}
 
 	private _wasRealPrimary: MaybeNotKnown<boolean>;
+	/** @deprecated Use {@link role} instead */
 	public get wasRealPrimary(): MaybeNotKnown<boolean> {
 		return this._wasRealPrimary;
 	}
@@ -493,6 +528,8 @@ export class ZWaveController
 	public get isSUC(): MaybeNotKnown<boolean> {
 		return this._isSUC;
 	}
+
+	private _noNodesIncluded: MaybeNotKnown<boolean>;
 
 	private _nodeType: MaybeNotKnown<NodeType>;
 	public get nodeType(): MaybeNotKnown<NodeType> {
@@ -658,10 +695,66 @@ export class ZWaveController
 		return this._supportsTimers;
 	}
 
+	private _supportedRegions: MaybeNotKnown<Map<RFRegion, RFRegionInfo>>;
+	/** Which RF regions are supported by the controller, including information about them */
+	public get supportedRegions(): MaybeNotKnown<
+		ReadonlyMap<RFRegion, Readonly<RFRegionInfo>>
+	> {
+		return this._supportedRegions;
+	}
+
 	private _rfRegion: MaybeNotKnown<RFRegion>;
 	/** Which RF region the controller is currently set to, or `undefined` if it could not be determined (yet). This value is cached and can be changed through {@link setRFRegion}. */
 	public get rfRegion(): MaybeNotKnown<RFRegion> {
 		return this._rfRegion;
+	}
+
+	private _txPower: MaybeNotKnown<number>;
+	/** The transmit power used for Z-Wave mesh, or `undefined` if it could not be determined (yet). This value is cached and can be changed through {@link setPowerlevel}. */
+	public get txPower(): MaybeNotKnown<number> {
+		return this._txPower;
+	}
+
+	private _powerlevelCalibration: MaybeNotKnown<number>;
+	/** The calibration value for the transmit power, or `undefined` if it could not be determined (yet). This value is cached and can be changed through {@link setPowerlevel}. */
+	public get powerlevelCalibration(): MaybeNotKnown<number> {
+		return this._powerlevelCalibration;
+	}
+
+	private _supportsLongRange: MaybeNotKnown<boolean>;
+	/** Whether the controller supports the Z-Wave Long Range protocol */
+	public get supportsLongRange(): MaybeNotKnown<boolean> {
+		return this._supportsLongRange;
+	}
+
+	private _maxLongRangePowerlevel: MaybeNotKnown<number>;
+	/** The maximum powerlevel to use for Z-Wave Long Range, or `undefined` if it could not be determined (yet). This value is cached and can be changed through {@link setMaxLongRangePowerlevel}. */
+	public get maxLongRangePowerlevel(): MaybeNotKnown<number> {
+		return this._maxLongRangePowerlevel;
+	}
+
+	private _longRangeChannel: MaybeNotKnown<LongRangeChannel>;
+	/** The channel to use for Z-Wave Long Range, or `undefined` if it could not be determined (yet). This value is cached and can be changed through {@link setLongRangeChannel}. */
+	public get longRangeChannel(): MaybeNotKnown<LongRangeChannel> {
+		return this._longRangeChannel;
+	}
+
+	private _supportsLongRangeAutoChannelSelection: MaybeNotKnown<boolean>;
+	/** Whether automatic LR channel selection is supported, or `undefined` if it could not be determined (yet). */
+	public get supportsLongRangeAutoChannelSelection(): MaybeNotKnown<boolean> {
+		return this._supportsLongRangeAutoChannelSelection;
+	}
+
+	private _maxPayloadSize: MaybeNotKnown<number>;
+	/** The maximum payload size that can be transmitted with a Z-Wave explorer frame */
+	public get maxPayloadSize(): MaybeNotKnown<number> {
+		return this._maxPayloadSize;
+	}
+
+	private _maxPayloadSizeLR: MaybeNotKnown<number>;
+	/** The maximum payload size that can be transmitted with a Z-Wave Long Range frame */
+	public get maxPayloadSizeLR(): MaybeNotKnown<number> {
+		return this._maxPayloadSizeLR;
 	}
 
 	private _nodes: ThrowingMap<number, ZWaveNode>;
@@ -675,9 +768,13 @@ export class ZWaveController
 	public get nodeIdType(): NodeIDType {
 		return this._nodeIdType;
 	}
+	/** @internal */
+	public set nodeIdType(value: NodeIDType) {
+		this._nodeIdType = value;
+	}
 
 	/** Returns the node with the given DSK */
-	public getNodeByDSK(dsk: Buffer | string): ZWaveNode | undefined {
+	public getNodeByDSK(dsk: BytesView | string): ZWaveNode | undefined {
 		try {
 			if (typeof dsk === "string") dsk = dskFromString(dsk);
 		} catch (e) {
@@ -690,7 +787,7 @@ export class ZWaveController
 			throw e;
 		}
 		for (const node of this._nodes.values()) {
-			if (node.dsk?.equals(dsk)) return node;
+			if (node.dsk && Bytes.view(node.dsk).equals(dsk)) return node;
 		}
 	}
 
@@ -699,10 +796,73 @@ export class ZWaveController
 		return this._nodes.get(this._ownNodeId!)!.valueDB;
 	}
 
-	private _isRebuildingRoutes: boolean = false;
+	/** @internal Which associations are currently configured */
+	public get associations(): readonly AssociationAddress[] {
+		return (
+			this.driver.cacheGet(cacheKeys.controller.associations(1)) ?? []
+		);
+	}
+
+	/** @internal */
+	public set associations(value: readonly AssociationAddress[]) {
+		this.driver.cacheSet(cacheKeys.controller.associations(1), value);
+	}
+
+	private _powerlevel: { powerlevel: Powerlevel; until: Date } | undefined;
+	/**
+	 * @internal
+	 * Remembers which powerlevel was set by another node.
+	 */
+	public get powerlevel(): { powerlevel: Powerlevel; until: Date } {
+		return this._powerlevel ?? {
+			powerlevel: Powerlevel["Normal Power"],
+			until: new Date(),
+		};
+	}
+
+	/** @internal */
+	public set powerlevel(value: { powerlevel: Powerlevel; until: Date }) {
+		this._powerlevel = value;
+	}
+
+	/** The role of the controller on the network */
+	public get role(): MaybeNotKnown<ControllerRole> {
+		if (this._wasRealPrimary) return ControllerRole.Primary;
+		// Ideally we'd rely on wasRealPrimary, but there are some older controllers out there where this flag isn't set.
+		if (this._isPrimary && this._isSIS && this._isSecondary === false) {
+			return ControllerRole.Primary;
+		}
+
+		switch (this._isSecondary) {
+			case true:
+				return ControllerRole.Secondary;
+			case false:
+				return ControllerRole.Inclusion;
+			default:
+				return NOT_KNOWN;
+		}
+	}
+
+	/** Returns whether learn mode may be enabled on this controller */
+	public get isLearnModePermitted(): boolean {
+		// The primary controller may only enter learn mode, if hasn't included nodes yet
+		if (this.role === ControllerRole.Primary) {
+			return !!this._noNodesIncluded;
+		} else {
+			// Secondary controllers may only enter learn mode if they are not the SUC
+			return this._isSUC === false;
+		}
+	}
+
+	/**
+	 * @internal
+	 * Remembers the indicator values set by another node
+	 */
+	public readonly indicatorValues = new Map<number, IndicatorObject[]>();
+
 	/** Returns whether the routes are currently being rebuilt for one or more nodes. */
 	public get isRebuildingRoutes(): boolean {
-		return this._isRebuildingRoutes;
+		return !!this.driver.scheduler.findTask(isRebuildRoutesTask);
 	}
 
 	/**
@@ -712,6 +872,18 @@ export class ZWaveController
 	public getBroadcastNode(): VirtualNode {
 		return new VirtualNode(
 			NODE_ID_BROADCAST,
+			this.driver,
+			this.nodes.values(),
+		);
+	}
+
+	/**
+	 * Returns a reference to the (virtual) broadcast node for Z-Wave Long Range, which allows sending commands to all LR nodes.
+	 * This automatically groups nodes by security class, ignores nodes that cannot be controlled via multicast/broadcast, and will fall back to multicast(s) if necessary.
+	 */
+	public getBroadcastNodeLR(): VirtualNode {
+		return new VirtualNode(
+			NODE_ID_BROADCAST_LR,
 			this.driver,
 			this.nodes.values(),
 		);
@@ -745,6 +917,14 @@ export class ZWaveController
 		this.driver.cacheSet(cacheKeys.controller.provisioningList, value);
 	}
 
+	/** @internal Tracks the number of failed SmartStart inclusion attempts per DSK */
+	private _smartStartFailedAttempts = new Map<string, number>();
+
+	/** @internal Resets the SmartStart inclusion failure counter for the given DSK */
+	private resetSmartStartFailureCount(dsk: string): void {
+		this._smartStartFailedAttempts.delete(dsk);
+	}
+
 	/** Adds the given entry (DSK and security classes) to the controller's SmartStart provisioning list or replaces an existing entry */
 	public provisionSmartStartNode(entry: PlannedProvisioningEntry): void {
 		// Make sure the controller supports SmartStart
@@ -754,7 +934,6 @@ export class ZWaveController
 		assertProvisioningEntry(entry);
 
 		const provisioningList = [...this.provisioningList];
-
 		const index = provisioningList.findIndex((e) => e.dsk === entry.dsk);
 		if (index === -1) {
 			provisioningList.push(entry);
@@ -762,6 +941,9 @@ export class ZWaveController
 			provisioningList[index] = entry;
 		}
 		this.provisioningList = provisioningList;
+
+		// Reset the failure counter when a provisioning entry is modified
+		this.resetSmartStartFailureCount(entry.dsk);
 
 		this.autoProvisionSmartStart();
 	}
@@ -781,6 +963,9 @@ export class ZWaveController
 		if (index >= 0) {
 			provisioningList.splice(index, 1);
 			this.provisioningList = provisioningList;
+
+			// Reset the failure counter when a provisioning entry is removed
+			this.resetSmartStartFailureCount(entry.dsk);
 
 			this.autoProvisionSmartStart();
 		}
@@ -872,26 +1057,25 @@ export class ZWaveController
 
 		if (this.hasPlannedProvisioningEntries()) {
 			// SmartStart should be enabled
-			// eslint-disable-next-line @typescript-eslint/no-empty-function
-			void this.enableSmartStart().catch(() => {});
+			void this.enableSmartStart().catch(noop);
 		} else {
 			// SmartStart should be disabled
-			// eslint-disable-next-line @typescript-eslint/no-empty-function
-			void this.disableSmartStart().catch(() => {});
+			void this.disableSmartStart().catch(noop);
 		}
 	}
 
 	/**
 	 * @internal
-	 * Queries the controller IDs and its Serial API capabilities
+	 * Queries the controller / serial API capabilities.
+	 * Returns a list of Z-Wave classic node IDs that are currently in the network.
 	 */
-	public async identify(): Promise<void> {
+	public async queryCapabilities(): Promise<{ nodeIds: readonly number[] }> {
 		// Figure out what the serial API can do
 		this.driver.controllerLog.print(`querying Serial API capabilities...`);
 		const apiCaps = await this.driver.sendMessage<
 			GetSerialApiCapabilitiesResponse
 		>(
-			new GetSerialApiCapabilitiesRequest(this.driver),
+			new GetSerialApiCapabilitiesRequest(),
 			{
 				supportCheck: false,
 			},
@@ -914,12 +1098,15 @@ export class ZWaveController
 			}`,
 		);
 
+		// Request additional information about the controller/Z-Wave chip
+		const initData = await this.getSerialApiInitData();
+
 		// Get basic controller version info
 		this.driver.controllerLog.print(`querying version info...`);
 		const version = await this.driver.sendMessage<
 			GetControllerVersionResponse
 		>(
-			new GetControllerVersionRequest(this.driver),
+			new GetControllerVersionRequest(),
 			{
 				supportCheck: false,
 			},
@@ -940,7 +1127,7 @@ export class ZWaveController
 			const protocol = await this.driver.sendMessage<
 				GetProtocolVersionResponse
 			>(
-				new GetProtocolVersionRequest(this.driver),
+				new GetProtocolVersionRequest(),
 			);
 
 			this._protocolVersion = protocol.protocolVersion;
@@ -968,6 +1155,9 @@ export class ZWaveController
 		// The SDK version cannot be queried directly, but we can deduce it from the protocol version
 		this._sdkVersion = protocolVersionToSDKVersion(this._protocolVersion);
 
+		// find out what the controller can do
+		await this.getControllerCapabilities();
+
 		// If the serial API can be configured, figure out which sub commands are supported
 		// This MUST be done after querying the SDK version due to a bug in some 7.xx firmwares, which incorrectly encode the bitmask
 		if (this.isFunctionSupported(FunctionType.SerialAPISetup)) {
@@ -977,7 +1167,7 @@ export class ZWaveController
 			const setupCaps = await this.driver.sendMessage<
 				SerialAPISetup_GetSupportedCommandsResponse
 			>(
-				new SerialAPISetup_GetSupportedCommandsRequest(this.driver),
+				new SerialAPISetup_GetSupportedCommandsRequest(),
 			);
 			this._supportedSerialAPISetupCommands = setupCaps.supportedCommands;
 			this.driver.controllerLog.print(
@@ -999,7 +1189,192 @@ export class ZWaveController
 			this._supportedSerialAPISetupCommands = [];
 		}
 
-		// Check and possibly update the RF region to the desired value
+		// Figure out the maximum payload size for outgoing commands
+		if (
+			this.isSerialAPISetupCommandSupported(
+				SerialAPISetupCommand.GetMaximumPayloadSize,
+			)
+		) {
+			this.driver.controllerLog.print(`querying max. payload size...`);
+			this._maxPayloadSize = await this.getMaxPayloadSize();
+			this.driver.controllerLog.print(
+				`maximum payload size: ${this._maxPayloadSize} bytes`,
+			);
+		}
+
+		// On older controllers with soft-reset disabled, supportsLongRange is not automatically reported by the controller
+		// so we should set it manually
+		if (!this.isLongRangeCapable()) {
+			this._supportsLongRange = false;
+			this._supportsLongRangeAutoChannelSelection = false;
+		}
+
+		this.driver.controllerLog.print(
+			`supported Z-Wave features: ${
+				Object.keys(ZWaveFeature)
+					.filter((k) => /^\d+$/.test(k))
+					.map((k) => parseInt(k) as ZWaveFeature)
+					.filter((feat) => this.supportsFeature(feat))
+					.map((feat) =>
+						`\n  · ${getEnumMemberName(ZWaveFeature, feat)}`
+					)
+					.join("")
+			}`,
+		);
+
+		return {
+			nodeIds: initData.nodeIds,
+		};
+	}
+
+	/**
+	 * @internal
+	 * Queries the controller's capabilities in regards to Z-Wave Long Range.
+	 * Returns the list of Long Range node IDs
+	 */
+	public async queryLongRangeCapabilities(): Promise<{
+		lrNodeIds: readonly number[];
+	}> {
+		this.driver.controllerLog.print(
+			`querying Z-Wave Long Range capabilities...`,
+		);
+
+		// Fetch the list of Long Range nodes
+		const lrNodeIds = await this.getLongRangeNodes();
+
+		if (
+			this.isSerialAPISetupCommandSupported(
+				SerialAPISetupCommand.GetLongRangeMaximumPayloadSize,
+			)
+		) {
+			this._maxPayloadSizeLR = await this.getMaxPayloadSizeLongRange();
+		}
+
+		this.driver.controllerLog.print(
+			`received Z-Wave Long Range capabilities:
+  max. payload size: ${this._maxPayloadSizeLR} bytes
+  nodes:             ${lrNodeIds.join(", ")}`,
+		);
+
+		return {
+			lrNodeIds,
+		};
+	}
+
+	private isLongRangeCapable(): MaybeNotKnown<boolean> {
+		// Z-Wave Long Range is supported if the controller supports changing the node ID type to 16 bit
+		// FIXME: Consider using the ZWaveFeature enum for this instead
+		return this.isSerialAPISetupCommandSupported(
+			SerialAPISetupCommand.SetNodeIDType,
+		);
+	}
+
+	/**
+	 * Helper function to determine whether the controller is capable of EU Long Range,
+	 * possibly without advertising it
+	 */
+	private isEULongRangeCapable(): MaybeNotKnown<boolean> {
+		// EU Long Range was added in SDK 7.22 for 800 series chips
+		// 7.22.1 adds support for querying the supported regions, so the following
+		// is really only necessary for 7.22.0.
+		//
+		// However, there seem to be cases where the new command is missing from
+		// later SDK versions too:
+		// https://github.com/zwave-js/zwave-js/issues/8174
+		return (
+			this.isLongRangeCapable()
+			&& typeof this._zwaveChipType === "string"
+			&& getChipTypeAndVersion(this._zwaveChipType)?.type === 8
+			&& this.sdkVersionGte("7.22")
+		);
+	}
+
+	/** Tries to determine the LR capable replacement of the given region. If none is found, the given region is returned. */
+	private tryGetLRCapableRegion(region: RFRegion): RFRegion {
+		if (this._supportedRegions) {
+			// If the region supports LR, use it
+			if (this._supportedRegions.get(region)?.supportsLongRange) {
+				return region;
+			}
+
+			// Find a possible LR capable superset for this region
+			for (const info of this._supportedRegions.values()) {
+				if (info.supportsLongRange && info.includesRegion === region) {
+					return info.region;
+				}
+			}
+		}
+
+		// US_LR is the first supported LR region, so if the controller supports LR, US_LR is supported
+		if (region === RFRegion.USA && this.isLongRangeCapable()) {
+			return RFRegion["USA (Long Range)"];
+		}
+
+		if (region === RFRegion.Europe && this.isEULongRangeCapable()) {
+			return RFRegion["Europe (Long Range)"];
+		}
+
+		return region;
+	}
+
+	/**
+	 * @internal
+	 * Queries the region and powerlevel settings and configures them if necessary
+	 */
+	public async queryAndConfigureRF(): Promise<void> {
+		// Figure out which regions are supported
+		if (
+			this.isSerialAPISetupCommandSupported(
+				SerialAPISetupCommand.GetSupportedRegions,
+			)
+		) {
+			this.driver.controllerLog.print(
+				`Querying supported RF regions and their information...`,
+			);
+			const supportedRegions = await this.querySupportedRFRegions().catch(
+				() => [],
+			);
+			this._supportedRegions = new Map();
+
+			for (const region of supportedRegions) {
+				try {
+					const info = await this.queryRFRegionInfo(region);
+					if (info.region === RFRegion.Unknown) continue;
+					this._supportedRegions.set(region, info);
+				} catch {
+					continue;
+				}
+			}
+
+			this.driver.controllerLog.print(
+				`supported regions:${
+					[...this._supportedRegions.values()]
+						.map((info) => {
+							let ret = `\n· ${
+								getEnumMemberName(RFRegion, info.region)
+							}`;
+							if (info.includesRegion != undefined) {
+								ret += ` · superset of ${
+									getEnumMemberName(
+										RFRegion,
+										info.includesRegion,
+									)
+								}`;
+							}
+							if (info.supportsLongRange) {
+								ret += " · ZWLR";
+								if (!info.supportsZWave) {
+									ret += " only";
+								}
+							}
+							return ret;
+						})
+						.join("")
+				}`,
+			);
+		}
+
+		// Check the current RF settings
 		if (
 			this.isSerialAPISetupCommandSupported(
 				SerialAPISetupCommand.GetRFRegion,
@@ -1023,14 +1398,74 @@ export class ZWaveController
 				);
 			}
 		}
+
+		if (
+			this.isSerialAPISetupCommandSupported(
+				SerialAPISetupCommand.GetPowerlevel,
+			)
+		) {
+			this.driver.controllerLog.print(
+				`Querying configured powerlevel...`,
+			);
+			const resp = await this.getPowerlevel().catch(() => undefined);
+			if (resp != undefined) {
+				this.driver.controllerLog.print(
+					`The powerlevel is ${resp.powerlevel} dBm (${resp.measured0dBm} dBm calibration)`,
+				);
+			} else {
+				this.driver.controllerLog.print(
+					`Querying the powerlevel failed!`,
+					"warn",
+				);
+			}
+		}
+
+		if (
+			this.isSerialAPISetupCommandSupported(
+				SerialAPISetupCommand.GetLongRangeMaximumTxPower,
+			)
+		) {
+			this.driver.controllerLog.print(
+				`Querying configured max. Long Range powerlevel...`,
+			);
+			const resp = await this.getMaxLongRangePowerlevel().catch(() =>
+				undefined
+			);
+			if (resp != undefined) {
+				this.driver.controllerLog.print(
+					`The max. LR powerlevel is ${resp.toFixed(1)} dBm`,
+				);
+			} else {
+				this.driver.controllerLog.print(
+					`Querying the max. Long Range powerlevel failed!`,
+					"warn",
+				);
+			}
+		}
+
+		// Now make any changes that are necessary
+
+		let desiredRFRegion: RFRegion | undefined;
+
+		// If the user has set a region in the options, use that
+		if (this.driver.options.rf?.region != undefined) {
+			desiredRFRegion = this.driver.options.rf.region;
+		}
+		// Unless preferring LR regions is disabled, try to find a suitable replacement region
+		if (this.driver.options.rf?.preferLRRegion !== false) {
+			desiredRFRegion ??= this.rfRegion;
+			if (desiredRFRegion != undefined) {
+				desiredRFRegion = this.tryGetLRCapableRegion(desiredRFRegion);
+			}
+		}
+
 		if (
 			this.isSerialAPISetupCommandSupported(
 				SerialAPISetupCommand.SetRFRegion,
 			)
-			&& this.driver.options.rf?.region != undefined
-			&& this.rfRegion != this.driver.options.rf.region
+			&& desiredRFRegion != undefined
+			&& this.rfRegion != desiredRFRegion
 		) {
-			const desiredRegion = this.driver.options.rf.region;
 			this.driver.controllerLog.print(
 				`Current RF region (${
 					getEnumMemberName(
@@ -1040,12 +1475,18 @@ export class ZWaveController
 				}) differs from desired region (${
 					getEnumMemberName(
 						RFRegion,
-						desiredRegion,
+						desiredRFRegion,
 					)
 				}), configuring it...`,
 			);
+
+			// To know if the region is actually different, also consider the LR capable version of it
+			const isRegionActuallyDifferent =
+				this.tryGetLRCapableRegion(this.rfRegion ?? RFRegion.Unknown)
+					!== this.tryGetLRCapableRegion(desiredRFRegion);
+
 			const resp = await this.setRFRegionInternal(
-				desiredRegion,
+				desiredRFRegion,
 				// Do not soft reset here, we'll do it later
 				false,
 			).catch((e) => (e as Error).message);
@@ -1054,7 +1495,7 @@ export class ZWaveController
 					`Changed RF region to ${
 						getEnumMemberName(
 							RFRegion,
-							desiredRegion,
+							desiredRFRegion,
 						)
 					}`,
 				);
@@ -1066,63 +1507,159 @@ export class ZWaveController
 					"warn",
 				);
 			}
-		}
 
-		// Check and possibly update the powerlevel settings
-		if (
-			this.isSerialAPISetupCommandSupported(
-				SerialAPISetupCommand.GetPowerlevel,
-			)
-			&& this.isSerialAPISetupCommandSupported(
-				SerialAPISetupCommand.SetPowerlevel,
-			)
-			&& this.driver.options.rf?.txPower != undefined
-		) {
-			const desired = this.driver.options.rf.txPower;
-			this.driver.controllerLog.print(
-				`Querying configured powerlevel...`,
-			);
-			const current = await this.getPowerlevel().catch(() => undefined);
-			if (current != undefined) {
-				if (
-					current.powerlevel !== desired.powerlevel
-					|| current.measured0dBm !== desired.measured0dBm
-				) {
-					this.driver.controllerLog.print(
-						`Current powerlevel ${current.powerlevel} dBm (${current.measured0dBm} dBm) differs from desired powerlevel ${desired.powerlevel} dBm (${desired.measured0dBm} dBm), configuring it...`,
-					);
-
-					const resp = await this.setPowerlevel(
-						desired.powerlevel,
-						desired.measured0dBm,
-					).catch((e) => (e as Error).message);
-					if (resp === true) {
-						this.driver.controllerLog.print(`Powerlevel updated`);
-					} else {
-						this.driver.controllerLog.print(
-							`Changing the powerlevel failed!${
-								resp ? ` Reason: ${resp}` : ""
-							}`,
-							"warn",
-						);
-					}
-				}
-			} else {
-				this.driver.controllerLog.print(
-					`Querying the powerlevel failed!`,
-					"warn",
+			// Automatically configure powerlevels if desired
+			// and the region did actually change.
+			if (resp === true && isRegionActuallyDifferent) {
+				await this.applyLegalPowerlevelLimits(
+					desiredRFRegion,
+					this.driver.options.rf?.txPower?.powerlevel === "auto",
+					this.driver.options.rf?.maxLongRangePowerlevel === "auto",
 				);
 			}
 		}
 
-		// Switch to 16 bit node IDs if supported. We need to do this here, as a controller may still be
-		// in 16 bit mode when Z-Wave starts up. This would lead to an invalid node ID being reported.
-		await this.trySetNodeIDType(NodeIDType.Long);
+		// When NOT in auto-powerlevel mode, set the desired powerlevels
+		let desiredTXPowerlevelMesh: number | undefined;
+		let desiredTXPowerlevelLR: number | undefined;
 
-		// get the home and node id of the controller
+		if (typeof this.driver.options.rf?.txPower?.powerlevel === "number") {
+			desiredTXPowerlevelMesh = this.driver.options.rf.txPower.powerlevel;
+		}
+		if (
+			typeof this.driver.options.rf?.maxLongRangePowerlevel === "number"
+		) {
+			desiredTXPowerlevelLR =
+				this.driver.options.rf.maxLongRangePowerlevel;
+		}
+
+		if (desiredTXPowerlevelMesh != undefined) {
+			await this.applyDesiredPowerlevelMesh(desiredTXPowerlevelMesh);
+		}
+		if (desiredTXPowerlevelLR != undefined) {
+			await this.applyDesiredPowerlevelLR(desiredTXPowerlevelLR);
+		}
+
+		// In auto-powerlevel, we check for a possible misconfiguration of the powerlevels, e.g. because of wrong defaults in the firmware.
+		// The values being known implies that setting the powerlevel is supported.
+		if (
+			this.driver.options.rf?.txPower?.powerlevel === "auto"
+			&& this._rfRegion != undefined
+			&& this._txPower === 20
+			&& this._maxLongRangePowerlevel === 20
+		) {
+			// This is the default for 7.23.x firmwares, but it is not legal in the EU or the US
+
+			const legalPowerlevelMesh = getLegalPowerlevelMesh(this._rfRegion);
+			const legalPowerlevelLR = getLegalPowerlevelLR(this._rfRegion);
+			if (
+				legalPowerlevelMesh != undefined
+				|| legalPowerlevelLR != undefined
+			) {
+				this.driver.controllerLog.print(
+					`The controller is set to incorrect powerlevel defaults, correcting them...`,
+				);
+			}
+			if (legalPowerlevelMesh != undefined) {
+				await this.setPowerlevel(
+					legalPowerlevelMesh,
+					this._powerlevelCalibration ?? 0,
+				).catch(noop);
+			}
+			if (legalPowerlevelLR != undefined) {
+				await this.setMaxLongRangePowerlevel(legalPowerlevelLR)
+					.catch(noop);
+			}
+		}
+
+		// Check and possibly update the Long Range channel settings
+		if (
+			this.isFunctionSupported(FunctionType.GetLongRangeChannel)
+		) {
+			this.driver.controllerLog.print(
+				`Querying configured Long Range channel information...`,
+			);
+			const resp = await this.getLongRangeChannel().catch(() =>
+				undefined
+			);
+			if (resp != undefined) {
+				this.driver.controllerLog.print(
+					`received Z-Wave Long Range channel information:
+  channel:                         ${
+						resp.channel != undefined
+							? getEnumMemberName(LongRangeChannel, resp.channel)
+							: "(unknown)"
+					}
+  supports auto channel selection: ${resp.supportsAutoChannelSelection}
+`,
+				);
+			} else {
+				this.driver.controllerLog.print(
+					`Querying the Long Range channel information failed!`,
+					"warn",
+				);
+			}
+		} else {
+			this._supportsLongRangeAutoChannelSelection = false;
+		}
+		if (
+			this.isFunctionSupported(FunctionType.SetLongRangeChannel)
+			&& this.driver.options.rf?.longRangeChannel != undefined
+			&& this.longRangeChannel
+				!== this.driver.options.rf.longRangeChannel
+		) {
+			const desired = this.driver.options.rf.longRangeChannel;
+			if (
+				desired === LongRangeChannel.Auto
+				&& !this._supportsLongRangeAutoChannelSelection
+			) {
+				this.driver.controllerLog.print(
+					`Cannot set desired LR channel to Auto because the controller does not support it!`,
+					"warn",
+				);
+			} else {
+				this.driver.controllerLog.print(
+					`Current LR channel ${
+						this.longRangeChannel != undefined
+							? getEnumMemberName(
+								LongRangeChannel,
+								this.longRangeChannel,
+							)
+							: "(unknown)"
+					} differs from desired channel ${
+						getEnumMemberName(
+							LongRangeChannel,
+							desired,
+						)
+					}, configuring it...`,
+				);
+
+				const resp = await this.setLongRangeChannel(desired)
+					.catch((e) => (e as Error).message);
+				if (resp === true) {
+					this.driver.controllerLog.print(
+						`LR channel updated`,
+					);
+				} else {
+					this.driver.controllerLog.print(
+						`Changing the LR channel failed!${
+							resp ? ` Reason: ${resp}` : ""
+						}`,
+						"warn",
+					);
+				}
+			}
+		}
+	}
+
+	/**
+	 * @internal
+	 * Queries the home and node id of the controller
+	 */
+	public async identify(): Promise<void> {
 		this.driver.controllerLog.print(`querying controller IDs...`);
 		const ids = await this.driver.sendMessage<GetControllerIdResponse>(
-			new GetControllerIdRequest(this.driver),
+			new GetControllerIdRequest(),
 			{ supportCheck: false },
 		);
 		this._homeId = ids.homeId;
@@ -1136,50 +1673,9 @@ export class ZWaveController
 
 	/**
 	 * @internal
-	 * Interviews the controller for the necessary information.
-	 * @param restoreFromCache Asynchronous callback for the driver to restore the network from cache after nodes are created
+	 * Performs additional controller configuration
 	 */
-	public async interview(
-		restoreFromCache: () => Promise<void>,
-	): Promise<void> {
-		this.driver.controllerLog.print(
-			`supported Z-Wave features: ${
-				Object.keys(ZWaveFeature)
-					.filter((k) => /^\d+$/.test(k))
-					.map((k) => parseInt(k) as ZWaveFeature)
-					.filter((feat) => this.supportsFeature(feat))
-					.map((feat) =>
-						`\n  · ${getEnumMemberName(ZWaveFeature, feat)}`
-					)
-					.join("")
-			}`,
-		);
-
-		// find out what the controller can do
-		this.driver.controllerLog.print(`querying controller capabilities...`);
-		const ctrlCaps = await this.driver.sendMessage<
-			GetControllerCapabilitiesResponse
-		>(
-			new GetControllerCapabilitiesRequest(this.driver),
-			{
-				supportCheck: false,
-			},
-		);
-		this._isPrimary = !ctrlCaps.isSecondary;
-		this._isUsingHomeIdFromOtherNetwork =
-			ctrlCaps.isUsingHomeIdFromOtherNetwork;
-		this._isSISPresent = ctrlCaps.isSISPresent;
-		this._wasRealPrimary = ctrlCaps.wasRealPrimary;
-		this._isSUC = ctrlCaps.isStaticUpdateController;
-		this.driver.controllerLog.print(
-			`received controller capabilities:
-  controller role:      ${this._isPrimary ? "primary" : "secondary"}
-  is the SUC:           ${this._isSUC}
-  started this network: ${!this._isUsingHomeIdFromOtherNetwork}
-  SIS is present:       ${this._isSISPresent}
-  was real primary:     ${this._wasRealPrimary}`,
-		);
-
+	public async configure(): Promise<void> {
 		// Enable TX status report if supported
 		if (
 			this.isSerialAPISetupCommandSupported(
@@ -1190,7 +1686,7 @@ export class ZWaveController
 			const resp = await this.driver.sendMessage<
 				SerialAPISetup_SetTXStatusReportResponse
 			>(
-				new SerialAPISetup_SetTXStatusReportRequest(this.driver, {
+				new SerialAPISetup_SetTXStatusReportRequest({
 					enabled: true,
 				}),
 			);
@@ -1204,7 +1700,7 @@ export class ZWaveController
 		// find the SUC
 		this.driver.controllerLog.print(`finding SUC...`);
 		const suc = await this.driver.sendMessage<GetSUCNodeIdResponse>(
-			new GetSUCNodeIdRequest(this.driver),
+			new GetSUCNodeIdRequest(),
 			{ supportCheck: false },
 		);
 		this._sucNodeId = suc.sucNodeId;
@@ -1219,9 +1715,10 @@ export class ZWaveController
 		}
 
 		// There needs to be a SUC/SIS in the network. If not, we promote ourselves to one if the following conditions are met:
-		// We are the primary controller, but we are not SUC, there is no SUC and there is no SIS
+		// We are the primary controller, but we are not SUC, there is no SUC and there is no SIS, and there are no nodes in the network yet
 		if (
-			this._isPrimary
+			this.role === ControllerRole.Primary
+			&& this._noNodesIncluded
 			&& this._sucNodeId === 0
 			&& !this._isSUC
 			&& !this._isSISPresent
@@ -1237,6 +1734,8 @@ export class ZWaveController
 				);
 				if (result) {
 					this._sucNodeId = this._ownNodeId;
+					this._isSUC = true;
+					this._isSISPresent = true;
 				}
 				this.driver.controllerLog.print(
 					`Promotion to SUC/SIS ${result ? "succeeded" : "failed"}.`,
@@ -1250,65 +1749,70 @@ export class ZWaveController
 			}
 		}
 
-		// if it's a bridge controller, request the virtual nodes
+		// TODO: if it's a bridge controller, request the virtual nodes
+
 		if (
-			this.type === ZWaveLibraryTypes["Bridge Controller"]
-			&& this.isFunctionSupported(
-				FunctionType.FUNC_ID_ZW_GET_VIRTUAL_NODES,
-			)
+			this.type !== ZWaveLibraryTypes["Bridge Controller"]
+			&& this.isFunctionSupported(FunctionType.SetSerialApiTimeouts)
 		) {
-			// TODO: send FUNC_ID_ZW_GET_VIRTUAL_NODES message
+			const { ack, byte } = this.driver.options.timeouts;
+			this.driver.controllerLog.print(
+				`setting serial API timeouts: ack = ${ack} ms, byte = ${byte} ms`,
+			);
+			const resp = await this.driver.sendMessage<
+				SetSerialApiTimeoutsResponse
+			>(
+				new SetSerialApiTimeoutsRequest({
+					ackTimeout: ack,
+					byteTimeout: byte,
+				}),
+			);
+			this.driver.controllerLog.print(
+				`serial API timeouts overwritten. The old values were: ack = ${resp.oldAckTimeout} ms, byte = ${resp.oldByteTimeout} ms`,
+			);
 		}
+	}
 
-		// Request additional information about the controller/Z-Wave chip
-		this.driver.controllerLog.print(
-			`querying additional controller information...`,
-		);
-		const initData = await this.driver.sendMessage<
-			GetSerialApiInitDataResponse
-		>(
-			new GetSerialApiInitDataRequest(this.driver),
-		);
-		// and remember the new info
-		this._zwaveApiVersion = initData.zwaveApiVersion;
-		this._zwaveChipType = initData.zwaveChipType;
-		this._isPrimary = initData.isPrimary;
-		this._isSIS = initData.isSIS;
-		this._nodeType = initData.nodeType;
-		this._supportsTimers = initData.supportsTimers;
-		// ignore the initVersion, no clue what to do with it
-		this.driver.controllerLog.print(
-			`received additional controller information:
-  Z-Wave API version:         ${this._zwaveApiVersion.version} (${this._zwaveApiVersion.kind})${
-				this._zwaveChipType
-					? `
-  Z-Wave chip type:           ${
-						typeof this._zwaveChipType === "string"
-							? this._zwaveChipType
-							: `unknown (type: ${
-								num2hex(
-									this._zwaveChipType.type,
-								)
-							}, version: ${
-								num2hex(this._zwaveChipType.version)
-							})`
-					}`
-					: ""
+	/** @internal */
+	public async interviewProprietary(): Promise<void> {
+		for (const impl of Object.values(this.proprietary)) {
+			if (typeof impl.interview === "function") {
+				await impl.interview();
 			}
-  node type                   ${getEnumMemberName(NodeType, this._nodeType)}
-  controller role:            ${this._isPrimary ? "primary" : "secondary"}
-  controller is the SIS:      ${this._isSIS}
-  controller supports timers: ${this._supportsTimers}
-  nodes in the network:       ${initData.nodeIds.join(", ")}`,
-		);
+		}
+	}
 
+	/** @internal */
+	public async handleUnsolictedProprietaryCommand(
+		msg: Message,
+	): Promise<boolean> {
+		for (const impl of Object.values(this.proprietary)) {
+			if (typeof impl.handleUnsolicited === "function") {
+				if (await impl.handleUnsolicited(msg)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * @internal
+	 * Interviews the controller for the necessary information.
+	 * @param restoreFromCache Asynchronous callback for the driver to restore the network from cache after nodes are created
+	 */
+	public async initNodes(
+		classicNodeIds: readonly number[],
+		lrNodeIds: readonly number[],
+		restoreFromCache: () => Promise<void>,
+	): Promise<void> {
 		// Index the value DB for optimal performance
 		const valueDBIndexes = indexDBsByNode([
 			this.driver.valueDB!,
 			this.driver.metadataDB!,
 		]);
-		// create an empty entry in the nodes map so we can initialize them afterwards
-		const nodeIds = [...initData.nodeIds];
+
+		const nodeIds = [...classicNodeIds];
 		if (nodeIds.length === 0) {
 			this.driver.controllerLog.print(
 				`Controller reports no nodes in its network. This could be an indication of a corrupted controller memory.`,
@@ -1316,7 +1820,9 @@ export class ZWaveController
 			);
 			nodeIds.unshift(this._ownNodeId!);
 		}
+		nodeIds.push(...lrNodeIds);
 
+		// For each node, create an empty entry in the nodes map so we can initialize them afterwards
 		for (const nodeId of nodeIds) {
 			this._nodes.set(
 				nodeId,
@@ -1390,28 +1896,8 @@ export class ZWaveController
 			this._sdkVersion,
 		);
 
-		if (
-			this.type !== ZWaveLibraryTypes["Bridge Controller"]
-			&& this.isFunctionSupported(FunctionType.SetSerialApiTimeouts)
-		) {
-			const { ack, byte } = this.driver.options.timeouts;
-			this.driver.controllerLog.print(
-				`setting serial API timeouts: ack = ${ack} ms, byte = ${byte} ms`,
-			);
-			const resp = await this.driver.sendMessage<
-				SetSerialApiTimeoutsResponse
-			>(
-				new SetSerialApiTimeoutsRequest(this.driver, {
-					ackTimeout: ack,
-					byteTimeout: byte,
-				}),
-			);
-			this.driver.controllerLog.print(
-				`serial API timeouts overwritten. The old values were: ack = ${resp.oldAckTimeout} ms, byte = ${resp.oldByteTimeout} ms`,
-			);
-		}
-
-		this.driver.controllerLog.print("Interview completed");
+		// Look up the device config afterwards
+		await this.nodes.get(this._ownNodeId!)?.["loadDeviceConfig"]();
 	}
 
 	private createValueDBForNode(nodeId: number, ownKeys?: Set<string>) {
@@ -1424,6 +1910,29 @@ export class ZWaveController
 	}
 
 	/**
+	 * Gets the list of long range nodes from the controller.
+	 */
+	public async getLongRangeNodes(): Promise<readonly number[]> {
+		const nodeIds: number[] = [];
+
+		if (this.supportsLongRange) {
+			for (let segment = 0;; segment++) {
+				const nodesResponse = await this.driver.sendMessage<
+					GetLongRangeNodesResponse
+				>(
+					new GetLongRangeNodesRequest({
+						segmentNumber: segment,
+					}),
+				);
+				nodeIds.push(...nodesResponse.nodeIds);
+
+				if (!nodesResponse.moreNodes) break;
+			}
+		}
+		return nodeIds;
+	}
+
+	/**
 	 * Sets the NIF of the controller to the Gateway device type and to include the CCs supported by Z-Wave JS.
 	 * Warning: This only works when followed up by a hard-reset, so don't call this directly
 	 * @internal
@@ -1431,7 +1940,7 @@ export class ZWaveController
 	public async setControllerNIF(): Promise<void> {
 		this.driver.controllerLog.print("Updating the controller NIF...");
 		await this.driver.sendMessage(
-			new SetApplicationNodeInformationRequest(this.driver, {
+			new SetApplicationNodeInformationRequest({
 				isListening: true,
 				...determineNIF(),
 			}),
@@ -1446,23 +1955,24 @@ export class ZWaveController
 	public async hardReset(): Promise<void> {
 		// begin the reset process
 		try {
-			const associations = this.nodes.get(this._ownNodeId!)?.associations;
+			const associations = this.associations;
 			if (associations?.length) {
 				this.driver.controllerLog.print(
 					"Notifying associated nodes about reset...",
 				);
-				for (const nodeId of associations) {
+				const nodeIdDestinations = distinct(
+					associations.map(({ nodeId }) => nodeId),
+				);
+				for (const nodeId of nodeIdDestinations) {
 					const node = this.nodes.get(nodeId);
 					if (!node) continue;
 
-					void node.sendResetLocallyNotification().catch(() => {
-						// ignore
-					});
+					await node.sendResetLocallyNotification().catch(noop);
 				}
 			}
 
 			this.driver.controllerLog.print("performing hard reset...");
-			await this.driver.sendMessage(new HardResetRequest(this.driver), {
+			await this.driver.sendMessage(new HardResetRequest(), {
 				supportCheck: false,
 			});
 
@@ -1487,7 +1997,7 @@ export class ZWaveController
 		try {
 			this.driver.controllerLog.print("Shutting down the Z-Wave API...");
 			const response = await this.driver.sendMessage<ShutdownResponse>(
-				new ShutdownRequest(this.driver),
+				new ShutdownRequest(),
 			);
 			if (response.success) {
 				this.driver.controllerLog.print("Z-Wave API was shut down");
@@ -1506,6 +2016,63 @@ export class ZWaveController
 		}
 	}
 
+	/**
+	 * Starts the hardware watchdog on supporting 700+ series controllers.
+	 * Returns whether the operation was successful.
+	 */
+	public async startWatchdog(): Promise<boolean> {
+		if (
+			this.sdkVersionGte("7.0")
+			&& this.isFunctionSupported(FunctionType.StartWatchdog)
+		) {
+			try {
+				this.driver.controllerLog.print(
+					"Starting hardware watchdog...",
+				);
+				await this.driver.sendMessage(
+					new StartWatchdogRequest(),
+				);
+
+				return true;
+			} catch (e) {
+				this.driver.controllerLog.print(
+					`Starting the hardware watchdog failed: ${
+						getErrorMessage(e)
+					}`,
+					"error",
+				);
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Stops the hardware watchdog on supporting controllers.
+	 * Returns whether the operation was successful.
+	 */
+	public async stopWatchdog(): Promise<boolean> {
+		if (this.isFunctionSupported(FunctionType.StopWatchdog)) {
+			try {
+				this.driver.controllerLog.print(
+					"Stopping hardware watchdog...",
+				);
+				await this.driver.sendMessage(
+					new StopWatchdogRequest(),
+				);
+
+				return true;
+			} catch (e) {
+				this.driver.controllerLog.print(
+					`Stopping the hardware watchdog failed: ${
+						getErrorMessage(e)
+					}`,
+					"error",
+				);
+			}
+		}
+		return false;
+	}
+
 	private _inclusionState: InclusionState = InclusionState.Idle;
 	public get inclusionState(): InclusionState {
 		return this._inclusionState;
@@ -1515,6 +2082,7 @@ export class ZWaveController
 	public setInclusionState(state: InclusionState): void {
 		if (this._inclusionState === state) return;
 		this._inclusionState = state;
+		this.emit("inclusion state changed", state);
 		if (
 			state === InclusionState.Idle
 			&& this._smartStartEnabled
@@ -1522,21 +2090,11 @@ export class ZWaveController
 		) {
 			// If Smart Start was enabled before the inclusion/exclusion,
 			// enable it again and ignore errors
-
-			// eslint-disable-next-line @typescript-eslint/no-empty-function
-			this.enableSmartStart().catch(() => {});
+			this.enableSmartStart().catch(noop);
 		}
 	}
 
 	private _smartStartEnabled: boolean = false;
-
-	private _includeController: boolean = false;
-	private _exclusionOptions: ExclusionOptions | undefined;
-	private _inclusionOptions: InclusionOptionsInternal | undefined;
-	private _nodePendingInclusion: ZWaveNode | undefined;
-	private _nodePendingExclusion: ZWaveNode | undefined;
-	private _nodePendingReplace: ZWaveNode | undefined;
-	private _replaceFailedPromise: DeferredPromise<boolean> | undefined;
 
 	/**
 	 * Starts the inclusion process of new nodes.
@@ -1569,60 +2127,98 @@ export class ZWaveController
 			);
 		}
 
-		// Leave SmartStart listening mode so we can switch to exclusion mode
-		await this.pauseSmartStart();
+		const startedPromise = createDeferredPromise<void>();
+		void this.driver.scheduler.queueTask(this.getBeginClassicInclusionTask(
+			startedPromise,
+			options,
+		)).catch(noop); // Errors will be exposed through events
 
-		this.setInclusionState(InclusionState.Including);
-		this._inclusionOptions = options;
-
-		try {
-			this.driver.controllerLog.print(
-				`Starting inclusion process with strategy ${
-					getEnumMemberName(
-						InclusionStrategy,
-						options.strategy,
-					)
-				}...`,
-			);
-
-			// kick off the inclusion process
-			await this.driver.sendMessage(
-				new AddNodeToNetworkRequest(this.driver, {
-					addNodeType: AddNodeType.Any,
-					highPower: true,
-					networkWide: true,
-				}),
-			);
-
-			this.driver.controllerLog.print(
-				`The controller is now ready to add nodes`,
-			);
-
-			this.emit(
-				"inclusion started",
-				// TODO: Remove first parameter in next major version
-				options.strategy !== InclusionStrategy.Insecure,
-				options.strategy,
-			);
-		} catch (e) {
-			this.setInclusionState(InclusionState.Idle);
-			if (
-				isZWaveError(e)
-				&& e.code === ZWaveErrorCodes.Controller_CallbackNOK
-			) {
-				this.driver.controllerLog.print(
-					`Starting the inclusion failed`,
-					"error",
-				);
-				throw new ZWaveError(
-					"The inclusion could not be started.",
-					ZWaveErrorCodes.Controller_InclusionFailed,
-				);
-			}
-			throw e;
-		}
-
+		// Wait for the inclusion to actually start, then return to the caller
+		await startedPromise;
 		return true;
+	}
+
+	/**
+	 * Returns the task to handle the complete classic inclusion process
+	 */
+	private getBeginClassicInclusionTask(
+		startedPromise: DeferredPromise<void>,
+		options: InclusionOptionsInternal,
+	): TaskBuilder<void> {
+		const self = this;
+		const abortWaiting = new AbortController();
+
+		return {
+			priority: TaskPriority.Normal,
+			tag: { id: "inclusion" },
+			group: { id: "inclusion-exclusion" },
+			task: async function* classicInclusionTask() {
+				// Leave SmartStart listening mode so we can switch to inclusion mode
+				yield* waitFor(self.pauseSmartStart());
+
+				// Start the inclusion process
+				self.setInclusionState(InclusionState.Including);
+				self.driver.controllerLog.print(
+					`Starting inclusion process with strategy ${
+						getEnumMemberName(InclusionStrategy, options.strategy)
+					}...`,
+				);
+
+				// Keep track of the callback ID for the inclusion process
+				// All related callbacks will use this ID.
+				let callbackId: number;
+
+				try {
+					// kick off the inclusion process
+					const msg = new AddNodeToNetworkRequest({
+						addNodeType: AddNodeType.Any,
+						highPower: true,
+						networkWide: true,
+					});
+					yield* waitFor(self.driver.sendMessage(msg));
+					callbackId = msg.callbackId!;
+
+					self.driver.controllerLog.print(
+						`The controller is now ready to add nodes`,
+					);
+
+					self.emit("inclusion started", options.strategy);
+					// Notify the caller that the process has started
+					startedPromise.resolve();
+				} catch (e) {
+					self.setInclusionState(InclusionState.Idle);
+					if (
+						isZWaveError(e)
+						&& e.code === ZWaveErrorCodes.Controller_CallbackNOK
+					) {
+						self.driver.controllerLog.print(
+							`Starting the inclusion failed`,
+							"error",
+						);
+						startedPromise.reject(
+							new ZWaveError(
+								"The inclusion could not be started.",
+								ZWaveErrorCodes.Controller_InclusionFailed,
+							),
+						);
+					} else {
+						startedPromise.reject(e as Error);
+					}
+					return;
+				}
+
+				// Handle the actual process
+				yield* self.performInclusion(
+					callbackId,
+					options,
+					abortWaiting.signal,
+				);
+			},
+			async cleanup() {
+				// If this task gets dropped, abort all pending wait operations
+				abortWaiting.abort();
+			},
+		};
 	}
 
 	/** @internal */
@@ -1637,44 +2233,617 @@ export class ZWaveController
 			return false;
 		}
 
-		// Disable listening mode so we can switch to inclusion mode
-		await this.stopInclusion();
+		const startedPromise = createDeferredPromise<void>();
+		void this.driver.scheduler.queueTask(
+			this.getBeginSmartStartInclusionTask(
+				startedPromise,
+				provisioningEntry,
+			),
+		).catch(noop); // Errors will be exposed through events
 
-		this.setInclusionState(InclusionState.Including);
-		this._inclusionOptions = {
+		// Wait for the inclusion to actually start, then return to the caller
+		await startedPromise;
+		return true;
+	}
+
+	/**
+	 * Returns the task to handle the complete classic inclusion process
+	 */
+	private getBeginSmartStartInclusionTask(
+		startedPromise: DeferredPromise<void>,
+		provisioningEntry: PlannedProvisioningEntry,
+	): TaskBuilder<void> {
+		const self = this;
+		const abortWaiting = new AbortController();
+
+		const options: InclusionOptionsInternal = {
 			strategy: InclusionStrategy.SmartStart,
 			provisioning: provisioningEntry,
 		};
 
-		try {
-			this.driver.controllerLog.print(
-				`Including SmartStart node with DSK ${provisioningEntry.dsk}`,
+		return {
+			priority: TaskPriority.Normal,
+			tag: { id: "inclusion" },
+			group: { id: "inclusion-exclusion" },
+			task: async function* smartStartInclusionTask() {
+				// Disable listening mode so we can switch to inclusion mode
+				yield* waitFor(self.pauseSmartStart());
+
+				self.setInclusionState(InclusionState.Including);
+
+				// Keep track of the callback ID for the inclusion process
+				// All related callbacks will use this ID.
+				let callbackId: number;
+
+				try {
+					// Kick off the inclusion process using either the
+					// specified protocol or the first supported one
+					const dskBuffer = dskFromString(provisioningEntry.dsk);
+					const protocol = provisioningEntry.protocol
+						?? provisioningEntry.supportedProtocols?.[0]
+						?? Protocols.ZWave;
+
+					self.driver.controllerLog.print(
+						`Including SmartStart node with DSK ${provisioningEntry.dsk}${
+							protocol == Protocols.ZWaveLongRange
+								? " using Z-Wave Long Range"
+								: ""
+						}`,
+					);
+
+					const msg = new AddNodeDSKToNetworkRequest({
+						nwiHomeId: nwiHomeIdFromDSK(dskBuffer),
+						authHomeId: authHomeIdFromDSK(dskBuffer),
+						protocol,
+						highPower: true,
+						networkWide: true,
+					});
+					yield* waitFor(self.driver.sendMessage(msg));
+					callbackId = msg.callbackId!;
+
+					self.emit(
+						"inclusion started",
+						InclusionStrategy.SmartStart,
+					);
+					// Notify the caller that the process has started
+					startedPromise.resolve();
+				} catch (e) {
+					self.setInclusionState(InclusionState.Idle);
+					// Error handling for this happens at the call site
+					startedPromise.reject(e as Error);
+					return;
+				}
+
+				// Handle the actual process
+				yield* self.performInclusion(
+					callbackId,
+					options,
+					abortWaiting.signal,
+				);
+			},
+			async cleanup() {
+				// If this task gets dropped, abort all pending wait operations
+				abortWaiting.abort();
+			},
+		};
+	}
+
+	private async *performInclusion(
+		// The callback ID that was used to start the inclusion
+		callbackId: number,
+		opts: InclusionOptionsInternal,
+		abortWaiting: AbortSignal,
+	): AsyncGenerator<any, void, any> {
+		const self = this;
+
+		/** Waits for the next AddNode status report and aborts if the status indicates failure */
+		async function* awaitStatusReport() {
+			const msg = yield* waitFor(
+				self.driver.waitForMessage(
+					(msg): msg is AddNodeToNetworkRequestStatusReport =>
+						msg
+							instanceof AddNodeToNetworkRequestStatusReport
+						&& msg.callbackId === callbackId,
+					undefined, // Wait indefinitely
+					undefined,
+					abortWaiting,
+				),
 			);
 
-			// kick off the inclusion process
-			const dskBuffer = dskFromString(provisioningEntry.dsk);
-			await this.driver.sendMessage(
-				new AddNodeDSKToNetworkRequest(this.driver, {
-					nwiHomeId: nwiHomeIdFromDSK(dskBuffer),
-					authHomeId: authHomeIdFromDSK(dskBuffer),
-					highPower: true,
-					networkWide: true,
-				}),
-			);
+			if (msg.status === AddNodeStatus.Failed) {
+				self.driver.controllerLog.print(
+					`Adding the node failed`,
+					"error",
+				);
+				self.emit("inclusion failed");
 
-			this.emit(
-				"inclusion started",
-				// TODO: Remove first parameter in next major version
-				true,
-				InclusionStrategy.SmartStart,
-			);
-		} catch (e) {
-			this.setInclusionState(InclusionState.Idle);
-			// Error handling for this happens at the call site
-			throw e;
+				// in any case, stop the inclusion process so we don't accidentally add another node
+				try {
+					yield* waitFor(self.stopInclusionInternal());
+				} catch {
+					/* ok */
+				}
+				return;
+			}
+
+			// Unless the status indicates failure, return the report
+			return msg;
 		}
 
-		return true;
+		/** Aborts the ongoing inclusion process when reaching an unexpected status */
+		async function* abortInclusion(
+			status: AddNodeStatus,
+			expected: AddNodeStatus[],
+		) {
+			// Unexpected status, abort
+			let message = `Unexpected status during inclusion: ${
+				getEnumMemberName(
+					AddNodeStatus,
+					status,
+				)
+			}, expected `;
+			if (expected.length === 1) {
+				message += getEnumMemberName(AddNodeStatus, expected[0]);
+			} else {
+				message += `one of: ${
+					expected
+						.map((s) => getEnumMemberName(AddNodeStatus, s))
+						.join(", ")
+				}`;
+			}
+			self.driver.controllerLog.print(message, "error");
+			yield* waitFor(self.stopInclusionInternal());
+		}
+
+		// Step 1: Wait for NodeFound
+		{
+			const msg = yield* awaitStatusReport();
+			if (!msg) return; // Failed
+
+			if (msg.status !== AddNodeStatus.NodeFound) {
+				// Unexpected status, abort
+				yield* abortInclusion(
+					msg.status,
+					[AddNodeStatus.NodeFound],
+				);
+				return;
+			}
+
+			// Nothing to do actually
+		}
+
+		let newNodeIsController = false;
+		let nodePendingInclusion: ZWaveNode;
+
+		// Step 2: Wait for AddingController or AddingSlave
+		{
+			const msg = yield* awaitStatusReport();
+			if (!msg) return; // Failed
+
+			if (
+				msg.status !== AddNodeStatus.AddingController
+				&& msg.status !== AddNodeStatus.AddingSlave
+			) {
+				// Unexpected status, abort
+				yield* abortInclusion(msg.status, [
+					AddNodeStatus.AddingController,
+					AddNodeStatus.AddingSlave,
+				]);
+				return;
+			}
+
+			newNodeIsController = msg.status === AddNodeStatus.AddingController;
+
+			nodePendingInclusion = new ZWaveNode(
+				msg.statusContext!.nodeId,
+				this.driver,
+				new DeviceClass(
+					msg.statusContext!.basicDeviceClass!,
+					msg.statusContext!.genericDeviceClass!,
+					msg.statusContext!.specificDeviceClass!,
+				),
+				msg.statusContext!.supportedCCs,
+				msg.statusContext!.controlledCCs,
+				// Create an empty value DB and specify that it contains no values
+				// to avoid indexing the existing values
+				this.createValueDBForNode(
+					msg.statusContext!.nodeId,
+					new Set(),
+				),
+			);
+
+			// TODO: According to INS13954, there are several more steps and different timeouts when including a controller
+			// For now do the absolute minimum - that is include the controller
+		}
+
+		// Step 3: Wait for ProtocolDone
+		{
+			const msg = yield* awaitStatusReport();
+			if (!msg) return; // Failed
+
+			if (msg.status !== AddNodeStatus.ProtocolDone) {
+				// Unexpected status, abort
+				yield* abortInclusion(msg.status, [
+					AddNodeStatus.ProtocolDone,
+				]);
+				return;
+			}
+		}
+
+		// Step 4: Finish the protocol-level inclusion process
+		let nodeId: number | undefined;
+		try {
+			// Stop the inclusion process so we don't accidentally add another node
+			nodeId = yield* waitFor(this.finishInclusion());
+		} catch {
+			// ignore the error
+		}
+
+		try {
+			// It is recommended to send another STOP command to the controller
+			yield* waitFor(this.stopInclusionNoCallback());
+		} catch {
+			// ignore the error
+		}
+
+		if (!nodeId) {
+			// The inclusion did not succeed
+			this.setInclusionState(InclusionState.Idle);
+			return;
+		} else if (
+			nodeId === NODE_ID_BROADCAST
+			|| nodeId === NODE_ID_BROADCAST_LR
+		) {
+			// No idea how this can happen but it dit at least once
+			this.driver.controllerLog.print(
+				`Cannot add a node with the broadcast node ID, aborting...`,
+				"warn",
+			);
+			this.setInclusionState(InclusionState.Idle);
+			return;
+		} else if (this._nodes.has(nodeId)) {
+			// Someone tried to include a node again, although it is part of the network already.
+			this.driver.controllerLog.print(
+				`Cannot add node ${nodeId} as it is already part of the network. Aborting...`,
+				"warn",
+			);
+			this.setInclusionState(InclusionState.Idle);
+			return;
+		}
+
+		// Step 5: Populate the node information in Z-Wave JS
+		// and optionally perform Security bootstrapping
+
+		// We're technically done with the inclusion but should not include
+		// anything else until the node has been bootstrapped
+		this.setInclusionState(InclusionState.Busy);
+
+		// Inclusion is now completed, bootstrap the node
+		const newNode = nodePendingInclusion;
+
+		const supportedCCs = [
+			...newNode.implementedCommandClasses.entries(),
+		]
+			.filter(([, info]) => info.isSupported)
+			.map(([cc]) => cc);
+		const controlledCCs = [
+			...newNode.implementedCommandClasses.entries(),
+		]
+			.filter(([, info]) => info.isControlled)
+			.map(([cc]) => cc);
+
+		this.emit("node found", {
+			id: newNode.id,
+			deviceClass: newNode.deviceClass,
+			supportedCCs,
+			controlledCCs,
+		});
+
+		this.driver.controllerLog.print(
+			`finished adding node ${newNode.id}:${
+				newNode.deviceClass
+					? `
+  basic device class:    ${
+						getEnumMemberName(
+							BasicDeviceClass,
+							newNode.deviceClass.basic,
+						)
+					}
+  generic device class:  ${newNode.deviceClass.generic.label}
+  specific device class: ${newNode.deviceClass.specific.label}`
+					: ""
+			}
+  supported CCs: ${
+				supportedCCs
+					.map((cc) => `\n  · ${CommandClasses[cc]} (${num2hex(cc)})`)
+					.join("")
+			}
+  controlled CCs: ${
+				controlledCCs
+					.map((cc) => `\n  · ${CommandClasses[cc]} (${num2hex(cc)})`)
+					.join("")
+			}`,
+		);
+		// remember the node
+		this._nodes.set(newNode.id, newNode);
+
+		// We're communicating with the device, so assume it is alive
+		// If it is actually a sleeping device, it will be marked as such later
+		newNode.markAsAlive();
+
+		if (newNode.protocol == Protocols.ZWave) {
+			// Assign SUC return route to make sure the node knows where to get its routes from
+			newNode.hasSUCReturnRoute = yield* waitFor(
+				self.assignSUCReturnRoutes(newNode.id),
+			);
+		}
+
+		let bootstrapFailure:
+			| SecurityBootstrapFailure
+			| undefined;
+		let smartStartFailed = false;
+
+		// A controller performing a SmartStart network inclusion shall perform S2 bootstrapping,
+		// even if the joining node does not show the S2 Command Class in its supported Command Class list.
+		let forceAddedS2Support = false;
+		if (
+			opts.strategy === InclusionStrategy.SmartStart
+			&& !newNode.supportsCC(
+				CommandClasses["Security 2"],
+			)
+		) {
+			this.driver.controllerLog.logNode(newNode.id, {
+				message:
+					"does not list S2 as supported, but was included using SmartStart which implies S2 support.",
+				level: "warn",
+			});
+
+			forceAddedS2Support = true;
+			newNode.addCC(CommandClasses["Security 2"], {
+				isSupported: true,
+				version: 1,
+			});
+		}
+
+		// The default inclusion strategy is: Use S2 if possible, only use S0 if necessary, use no encryption otherwise
+		if (
+			newNode.supportsCC(CommandClasses["Security 2"])
+			&& (opts.strategy === InclusionStrategy.Default
+				|| opts.strategy
+					=== InclusionStrategy.Security_S2
+				|| opts.strategy
+					=== InclusionStrategy.SmartStart)
+		) {
+			bootstrapFailure = yield* waitFor(this.secureBootstrapS2(
+				newNode,
+				opts,
+			));
+			const actualSecurityClass = newNode
+				.getHighestSecurityClass();
+
+			if (bootstrapFailure == undefined) {
+				if (
+					actualSecurityClass
+						== SecurityClass.S0_Legacy
+				) {
+					// Notify user about potential S0 downgrade attack.
+					// S0 is considered insecure if both controller and node are S2-capable
+					bootstrapFailure = SecurityBootstrapFailure
+						.S0Downgrade;
+
+					this.driver.controllerLog.logNode(
+						newNode.id,
+						{
+							message: "Possible S0 downgrade attack detected!",
+							level: "warn",
+						},
+					);
+				} else if (
+					!securityClassIsS2(actualSecurityClass)
+				) {
+					bootstrapFailure = SecurityBootstrapFailure.Unknown;
+				}
+			} else {
+				smartStartFailed =
+					opts.strategy === InclusionStrategy.SmartStart;
+				newNode.failedS2Bootstrapping = true;
+			}
+
+			if (
+				forceAddedS2Support
+				&& !securityClassIsS2(actualSecurityClass)
+			) {
+				// Remove the fake S2 support again
+				newNode.removeCC(
+					CommandClasses["Security 2"],
+				);
+			}
+		} else if (
+			newNode.supportsCC(CommandClasses.Security)
+			&& (opts.strategy
+					=== InclusionStrategy.Security_S0
+				|| (opts.strategy
+						=== InclusionStrategy.Default
+					&& (opts.forceSecurity
+						|| (
+							newNode.deviceClass?.specific
+								?? newNode.deviceClass
+									?.generic
+						)?.requiresSecurity)))
+		) {
+			bootstrapFailure = yield* waitFor(this.secureBootstrapS0(
+				newNode,
+				newNodeIsController,
+			));
+			if (bootstrapFailure == undefined) {
+				const actualSecurityClass = newNode
+					.getHighestSecurityClass();
+				if (
+					actualSecurityClass
+						== SecurityClass.S0_Legacy
+				) {
+					// If the user chose this, i.e. InclusionStrategy.Security_S0 was used,
+					// then this is the expected outcome and not a failure
+					if (
+						opts.strategy
+							!== InclusionStrategy
+								.Security_S0
+					) {
+						// S0 is considered insecure if both controller and node are S2-capable
+						const nif = yield* waitFor(
+							newNode
+								.requestNodeInfo()
+								.catch(() => undefined),
+						);
+						if (
+							nif?.supportedCCs.includes(
+								CommandClasses[
+									"Security 2"
+								],
+							)
+						) {
+							// Notify user about potential S0 downgrade attack.
+							bootstrapFailure = SecurityBootstrapFailure
+								.S0Downgrade;
+
+							this.driver.controllerLog
+								.logNode(
+									newNode.id,
+									{
+										message:
+											"Possible S0 downgrade attack detected!",
+										level: "warn",
+									},
+								);
+						}
+					}
+				} else {
+					bootstrapFailure = SecurityBootstrapFailure.Unknown;
+				}
+			}
+		} else {
+			// Remember that no security classes were granted
+			for (const secClass of securityClassOrder) {
+				newNode.securityClasses.set(
+					secClass,
+					false,
+				);
+			}
+		}
+
+		// After an unsuccessful SmartStart inclusion, the node MUST leave the network and return to SmartStart learn mode
+		// The controller should consider the node to be failed.
+		if (smartStartFailed) {
+			// Track the failed attempt for this DSK and disable provisioning entry after max failures
+			if (
+				opts.strategy === InclusionStrategy.SmartStart
+				&& opts.provisioning?.dsk
+			) {
+				const dsk = opts.provisioning.dsk;
+				const maxAttempts =
+					this.driver.options.attempts.smartStartInclusion;
+				const currentAttempts = this._smartStartFailedAttempts.get(dsk)
+					|| 0;
+				const newAttempts = currentAttempts + 1;
+				this._smartStartFailedAttempts.set(dsk, newAttempts);
+
+				this.driver.controllerLog.logNode(
+					newNode.id,
+					{
+						message:
+							`SmartStart inclusion failed for DSK ${dsk} (attempt ${newAttempts}/${maxAttempts}).`,
+						level: "warn",
+					},
+				);
+
+				// Disable the provisioning entry after max failed attempts
+				if (newAttempts >= maxAttempts) {
+					const provisioningList = [...this.provisioningList];
+					const entryIndex = provisioningList.findIndex((e) =>
+						e.dsk === dsk
+					);
+					if (entryIndex >= 0) {
+						provisioningList[entryIndex] = {
+							...provisioningList[entryIndex],
+							status: ProvisioningEntryStatus.Inactive,
+						};
+						this.provisioningList = provisioningList;
+
+						// Reset the failure counter when automatically disabling the entry
+						this.resetSmartStartFailureCount(dsk);
+
+						this.driver.controllerLog.logNode(
+							newNode.id,
+							{
+								message:
+									`Provisioning entry for DSK ${dsk} has been disabled after ${maxAttempts} failed inclusion attempts.`,
+								level: "warn",
+							},
+						);
+					}
+				}
+			}
+
+			try {
+				this.driver.controllerLog.logNode(
+					newNode.id,
+					{
+						message:
+							"SmartStart inclusion failed. Checking if the node needs to be removed.",
+						level: "warn",
+					},
+				);
+
+				yield* waitFor(this.removeFailedNodeInternal(
+					newNode.id,
+					RemoveNodeReason.SmartStartFailed,
+				));
+
+				this.driver.controllerLog.logNode(
+					newNode.id,
+					{
+						message: "was removed",
+					},
+				);
+
+				// The node was removed. Do not emit the "node added" event
+				this.setInclusionState(InclusionState.Idle);
+				return;
+			} catch {
+				// The node could not be removed, continue
+				this.driver.controllerLog.logNode(
+					newNode.id,
+					{
+						message:
+							"The node is still part of the network, continuing with insecure communication.",
+						level: "warn",
+					},
+				);
+			}
+		}
+
+		this.setInclusionState(InclusionState.Idle);
+
+		// We're done adding this node, notify listeners
+		const result: InclusionResult = bootstrapFailure != undefined
+			? {
+				lowSecurity: true,
+				lowSecurityReason: bootstrapFailure,
+			}
+			: { lowSecurity: false };
+
+		// Clear the failed attempts counter for successful SmartStart inclusions
+		if (
+			opts.strategy === InclusionStrategy.SmartStart
+			&& opts.provisioning?.dsk
+		) {
+			const dsk = opts.provisioning.dsk;
+			if (this._smartStartFailedAttempts.has(dsk)) {
+				this._smartStartFailedAttempts.delete(dsk);
+			}
+		}
+
+		this.emit("node added", newNode, result);
 	}
 
 	/**
@@ -1683,7 +2852,7 @@ export class ZWaveController
 	 */
 	public async stopInclusionNoCallback(): Promise<void> {
 		await this.driver.sendMessage(
-			new AddNodeToNetworkRequest(this.driver, {
+			new AddNodeToNetworkRequest({
 				callbackId: 0, // disable callbacks
 				addNodeType: AddNodeType.Stop,
 				highPower: true,
@@ -1704,7 +2873,7 @@ export class ZWaveController
 		const response = await this.driver.sendMessage<
 			AddNodeToNetworkRequestStatusReport
 		>(
-			new AddNodeToNetworkRequest(this.driver, {
+			new AddNodeToNetworkRequest({
 				addNodeType: AddNodeType.Stop,
 				highPower: true,
 				networkWide: true,
@@ -1729,6 +2898,22 @@ export class ZWaveController
 	 * and false if the inclusion was not active.
 	 */
 	public async stopInclusion(): Promise<boolean> {
+		const result = await this.stopInclusionInternal();
+		// If this stopped an inclusion process, we need to drop all inclusion-related tasks
+		if (result) {
+			await this.driver.scheduler.removeTasks((t) =>
+				t.tag?.id === "inclusion" || t.tag?.id === "replace-failed-node"
+			);
+		}
+		return result;
+	}
+
+	/**
+	 * Stops an active inclusion process, but does not remove the corresponding task.
+	 * This should only be used from within an inclusion task, or other methods that
+	 * handle task removal
+	 */
+	private async stopInclusionInternal(): Promise<boolean> {
 		if (this._inclusionState !== InclusionState.Including) {
 			return false;
 		}
@@ -1736,9 +2921,8 @@ export class ZWaveController
 		this.driver.controllerLog.print(`stopping inclusion process...`);
 
 		try {
-			// stop the inclusion process
 			await this.driver.sendMessage(
-				new AddNodeToNetworkRequest(this.driver, {
+				new AddNodeToNetworkRequest({
 					addNodeType: AddNodeType.Stop,
 					highPower: true,
 					networkWide: true,
@@ -1792,7 +2976,7 @@ export class ZWaveController
 			);
 			try {
 				await this.driver.sendMessage(
-					new EnableSmartStartListenRequest(this.driver, {}),
+					new EnableSmartStartListenRequest({}),
 				);
 				this.driver.controllerLog.print(
 					`Smart Start listening mode enabled`,
@@ -1836,7 +3020,7 @@ export class ZWaveController
 			);
 			try {
 				await this.driver.sendMessage(
-					new AddNodeToNetworkRequest(this.driver, {
+					new AddNodeToNetworkRequest({
 						callbackId: 0, // disable callbacks
 						addNodeType: AddNodeType.Stop,
 						highPower: true,
@@ -1878,7 +3062,7 @@ export class ZWaveController
 			);
 			try {
 				await this.driver.sendMessage(
-					new AddNodeToNetworkRequest(this.driver, {
+					new AddNodeToNetworkRequest({
 						callbackId: 0, // disable callbacks
 						addNodeType: AddNodeType.Stop,
 						highPower: true,
@@ -1924,44 +3108,15 @@ export class ZWaveController
 			return false;
 		}
 
-		// Leave SmartStart listening mode so we can switch to exclusion mode
-		await this.pauseSmartStart();
+		const startedPromise = createDeferredPromise<void>();
+		void this.driver.scheduler.queueTask(this.getExclusionTask(
+			startedPromise,
+			options,
+		)).catch(noop); // Errors will be exposed through events
 
-		this.setInclusionState(InclusionState.Excluding);
-		this.driver.controllerLog.print(`starting exclusion process...`);
-
-		try {
-			// kick off the inclusion process
-			await this.driver.sendMessage(
-				new RemoveNodeFromNetworkRequest(this.driver, {
-					removeNodeType: RemoveNodeType.Any,
-					highPower: true,
-					networkWide: true,
-				}),
-			);
-			this.driver.controllerLog.print(
-				`The controller is now ready to remove nodes`,
-			);
-			this._exclusionOptions = options;
-			this.emit("exclusion started");
-			return true;
-		} catch (e) {
-			this.setInclusionState(InclusionState.Idle);
-			if (
-				isZWaveError(e)
-				&& e.code === ZWaveErrorCodes.Controller_CallbackNOK
-			) {
-				this.driver.controllerLog.print(
-					`Starting the exclusion failed`,
-					"error",
-				);
-				throw new ZWaveError(
-					"The exclusion could not be started.",
-					ZWaveErrorCodes.Controller_ExclusionFailed,
-				);
-			}
-			throw e;
-		}
+		// Wait for the inclusion to actually start, then return to the caller
+		await startedPromise;
+		return true;
 	}
 
 	/**
@@ -1970,7 +3125,7 @@ export class ZWaveController
 	 */
 	public async stopExclusionNoCallback(): Promise<void> {
 		await this.driver.sendMessage(
-			new RemoveNodeFromNetworkRequest(this.driver, {
+			new RemoveNodeFromNetworkRequest({
 				callbackId: 0, // disable callbacks
 				removeNodeType: RemoveNodeType.Stop,
 				highPower: true,
@@ -1983,9 +3138,25 @@ export class ZWaveController
 
 	/**
 	 * Stops an active exclusion process. Resolves to true when the controller leaves exclusion mode,
-	 * and false if the inclusion was not active.
+	 * and false if the exclusion was not active.
 	 */
 	public async stopExclusion(): Promise<boolean> {
+		const result = await this.stopExclusionInternal();
+		// If this stopped an exclusion process, we need to drop the task
+		if (result) {
+			await this.driver.scheduler.removeTasks((t) =>
+				t.tag?.id === "exclusion"
+			);
+		}
+		return result;
+	}
+
+	/**
+	 * Stops an active exclusion process, but does not remove the corresponding task.
+	 * This should only be used from within an exclusion task, or other methods that
+	 * handle task removal
+	 */
+	private async stopExclusionInternal(): Promise<boolean> {
 		if (this._inclusionState !== InclusionState.Excluding) {
 			return false;
 		}
@@ -1993,9 +3164,8 @@ export class ZWaveController
 		this.driver.controllerLog.print(`stopping exclusion process...`);
 
 		try {
-			// kick off the inclusion process
 			await this.driver.sendMessage(
-				new RemoveNodeFromNetworkRequest(this.driver, {
+				new RemoveNodeFromNetworkRequest({
 					removeNodeType: RemoveNodeType.Stop,
 					highPower: true,
 					networkWide: true,
@@ -2025,6 +3195,435 @@ export class ZWaveController
 		}
 	}
 
+	/**
+	 * Returns the task to handle the complete exclusion process
+	 */
+	private getExclusionTask(
+		startedPromise: DeferredPromise<void>,
+		options: ExclusionOptions,
+	): TaskBuilder<void> {
+		const self = this;
+		const abortWaiting = new AbortController();
+
+		return {
+			priority: TaskPriority.Normal,
+			tag: { id: "exclusion" },
+			group: { id: "inclusion-exclusion" },
+			task: async function* exclusionTask() {
+				// Leave SmartStart listening mode so we can switch to exclusion mode
+				yield* waitFor(self.pauseSmartStart());
+
+				// Start the exclusion process
+				self.setInclusionState(InclusionState.Excluding);
+				self.driver.controllerLog.print(
+					`starting exclusion process...`,
+				);
+
+				// Keep track of the callback ID for the exclusion process
+				// All related callbacks will use this ID.
+				let callbackId: number;
+
+				try {
+					// kick off the exclusion process
+					const msg = new RemoveNodeFromNetworkRequest({
+						removeNodeType: RemoveNodeType.Any,
+						highPower: true,
+						networkWide: true,
+					});
+					yield* waitFor(self.driver.sendMessage(msg));
+					callbackId = msg.callbackId!;
+
+					self.driver.controllerLog.print(
+						`The controller is now ready to remove nodes`,
+					);
+
+					self.emit("exclusion started");
+					// Notify the caller that the process has started
+					startedPromise.resolve();
+				} catch (e) {
+					self.setInclusionState(InclusionState.Idle);
+					if (
+						isZWaveError(e)
+						&& e.code === ZWaveErrorCodes.Controller_CallbackNOK
+					) {
+						self.driver.controllerLog.print(
+							`Starting the exclusion failed`,
+							"error",
+						);
+						startedPromise.reject(
+							new ZWaveError(
+								"The exclusion could not be started.",
+								ZWaveErrorCodes.Controller_ExclusionFailed,
+							),
+						);
+					} else {
+						startedPromise.reject(e as Error);
+					}
+					return;
+				}
+
+				// Handle the actual process
+				yield* self.performExclusion(
+					callbackId,
+					options,
+					abortWaiting.signal,
+				);
+			},
+			async cleanup() {
+				// If this task gets dropped, abort all pending wait operations
+				abortWaiting.abort();
+			},
+		};
+	}
+
+	private async *performExclusion(
+		// The callback ID that was used to start the exclusion
+		callbackId: number,
+		options: ExclusionOptions,
+		abortWaiting: AbortSignal,
+	): AsyncGenerator<any, void, any> {
+		const self = this;
+
+		/** Waits for the next RemoveNode status report and aborts if the status indicates failure */
+		async function* awaitStatusReport() {
+			const msg = yield* waitFor(
+				self.driver.waitForMessage(
+					(msg): msg is RemoveNodeFromNetworkRequestStatusReport =>
+						msg
+							instanceof RemoveNodeFromNetworkRequestStatusReport
+						&& msg.callbackId === callbackId,
+					undefined, // Wait indefinitely
+					undefined,
+					abortWaiting,
+				),
+			);
+
+			if (msg.status === RemoveNodeStatus.Failed) {
+				self.driver.controllerLog.print(
+					`Removing the node failed`,
+					"error",
+				);
+				self.emit("exclusion failed");
+
+				// in any case, stop the exclusion process so we don't accidentally remove another node
+				try {
+					yield* waitFor(self.stopExclusionInternal());
+				} catch {
+					/* ok */
+				}
+				return;
+			}
+
+			// Unless the status indicates failure, return the report
+			return msg;
+		}
+
+		/** Aborts the ongoing inclusion process when reaching an unexpected status */
+		async function* abortExclusion(
+			status: RemoveNodeStatus,
+			expected: RemoveNodeStatus[],
+		) {
+			// Unexpected status, abort
+			let message = `Unexpected status during exclusion: ${
+				getEnumMemberName(
+					RemoveNodeStatus,
+					status,
+				)
+			}, expected `;
+			if (expected.length === 1) {
+				message += getEnumMemberName(RemoveNodeStatus, expected[0]);
+			} else {
+				message += `one of: ${
+					expected
+						.map((s) => getEnumMemberName(RemoveNodeStatus, s))
+						.join(", ")
+				}`;
+			}
+			self.driver.controllerLog.print(message, "error");
+			yield* waitFor(self.stopExclusionInternal());
+		}
+
+		// Step 1: Wait for NodeFound
+		{
+			const msg = yield* awaitStatusReport();
+			if (!msg) return; // Failed
+
+			if (msg.status !== RemoveNodeStatus.NodeFound) {
+				// Unexpected status, abort
+				yield* abortExclusion(msg.status, [
+					RemoveNodeStatus.NodeFound,
+				]);
+				return;
+			}
+
+			// Nothing to do actually
+		}
+
+		let nodePendingExclusion: ZWaveNode | undefined;
+
+		// Step 2: Wait for RemovingController or RemovingSlave
+		{
+			const msg = yield* awaitStatusReport();
+			if (!msg) return; // Failed
+
+			if (
+				msg.status !== RemoveNodeStatus.RemovingController
+				&& msg.status !== RemoveNodeStatus.RemovingSlave
+			) {
+				// Unexpected status, abort
+				yield* abortExclusion(msg.status, [
+					RemoveNodeStatus.RemovingController,
+					RemoveNodeStatus.RemovingSlave,
+				]);
+				return;
+			}
+
+			nodePendingExclusion = this.nodes.get(
+				msg.statusContext!.nodeId,
+			);
+		}
+
+		// Step 3: Wait for Done
+		let wasRemoved = false;
+		{
+			const msg = yield* awaitStatusReport();
+			if (!msg) return; // Failed
+
+			// The reserved status can be triggered on some controllers by doing the following:
+			// - factory reset the controller without excluding nodes
+			// - include a new node with the same node ID as one on the previous network
+			// - attempt to exclude the old node while the new node is responsive
+			if (
+				msg.status !== RemoveNodeStatus.Reserved_0x05
+				&& msg.status !== RemoveNodeStatus.Done
+			) {
+				// Unexpected status, abort
+				yield* abortExclusion(msg.status, [
+					RemoveNodeStatus.Reserved_0x05,
+					RemoveNodeStatus.Done,
+				]);
+				return;
+			}
+
+			wasRemoved = msg.status === RemoveNodeStatus.Done;
+		}
+
+		// Step 4: Finish the exclusion process
+		try {
+			// Stop the exclusion process so we don't accidentally remove another node
+			yield* waitFor(this.stopExclusionNoCallback());
+		} catch {
+			// ignore the error
+		}
+
+		if (!wasRemoved || !nodePendingExclusion) {
+			// The exclusion did not succeed
+			this.setInclusionState(InclusionState.Idle);
+			return;
+		}
+
+		const nodeId = nodePendingExclusion.id;
+		this.driver.controllerLog.print(`Node ${nodeId} was removed`);
+
+		// Avoid automatic re-inclusion using SmartStart if desired
+		switch (options.strategy) {
+			case ExclusionStrategy.Unprovision:
+				this.unprovisionSmartStartNode(nodeId);
+				break;
+
+			case ExclusionStrategy.DisableProvisioningEntry: {
+				const entry = this.getProvisioningEntryInternal(nodeId);
+				if (entry) {
+					entry.status = ProvisioningEntryStatus.Inactive;
+					this.provisionSmartStartNode(entry);
+				}
+				break;
+			}
+		}
+
+		// notify listeners
+		this.emit(
+			"node removed",
+			nodePendingExclusion,
+			RemoveNodeReason.Excluded,
+		);
+		// and forget the node
+		this._nodes.delete(nodeId);
+
+		this.setInclusionState(InclusionState.Idle);
+	}
+
+	private _proxyInclusionMachine: ProxyInclusionMachine | undefined;
+	private _proxyInclusionInitiateTimeout: NodeJS.Timeout | undefined;
+
+	private async updateProxyInclusionMachine(
+		input: ProxyInclusionMachineInput,
+	): Promise<void> {
+		// Make sure the machine runs and if not, create a new one
+		this._proxyInclusionMachine ??= createProxyInclusionMachine();
+
+		const newState = this._proxyInclusionMachine.next(input)?.newState;
+		if (!newState) return;
+
+		this._proxyInclusionMachine.transition(newState);
+
+		switch (newState.value) {
+			case "hasNIF": {
+				this.setInclusionState(InclusionState.Busy);
+
+				this.driver.controllerLog.logNode(
+					newState.nodeInfo.nodeId,
+					"Waiting for initiate command to bootstrap node...",
+				);
+
+				if (this._proxyInclusionInitiateTimeout) {
+					clearTimeout(this._proxyInclusionInitiateTimeout);
+				}
+				this._proxyInclusionInitiateTimeout = setTimeout(() => {
+					void this.updateProxyInclusionMachine({
+						value: "INITIATE_TIMEOUT",
+					}).catch(noop);
+				}, 10000).unref();
+
+				return;
+			}
+
+			case "hasInitiate": {
+				this.setInclusionState(InclusionState.Busy);
+
+				// Wait up to 10 seconds for a NIF before giving up
+				if (this._proxyInclusionInitiateTimeout) {
+					clearTimeout(this._proxyInclusionInitiateTimeout);
+				}
+				this._proxyInclusionInitiateTimeout = setTimeout(() => {
+					void this.updateProxyInclusionMachine({
+						value: "NIF_TIMEOUT",
+					}).catch(noop);
+				}, 10000).unref();
+
+				return;
+			}
+
+			case "bootstrapping": {
+				// Avoid triggering timeouts once we're here
+				if (this._proxyInclusionInitiateTimeout) {
+					clearTimeout(this._proxyInclusionInitiateTimeout);
+					this._proxyInclusionInitiateTimeout = undefined;
+				}
+
+				const nodeId = newState.includedNodeId;
+				// We might end up here after only receiving an Initiate command, but no NIF
+				// For this case, just create an empty shell for the node and replace it later
+				let newNode = newState.newNode
+					?? new ZWaveNode(nodeId, this.driver);
+				this._nodes.set(nodeId, newNode);
+
+				const inclCtrlr = this.nodes.getOrThrow(
+					newState.inclusionControllerNodeId,
+				);
+
+				this.driver.controllerLog.logNode(
+					nodeId,
+					`Initiate command received from node ${inclCtrlr.id}`,
+				);
+
+				// Inclusion is handled by the inclusion controller, which (hopefully) sets the SUC return route
+				newNode.hasSUCReturnRoute = true;
+
+				// SIS, A, MUST request a Node Info Frame from Joining Node, B
+				const nodeInfo = await newNode
+					.requestNodeInfo()
+					.catch(() => undefined);
+				if (nodeInfo) {
+					if (newState.newNode) {
+						// We had a proper instance of the node before, just update the node info
+						newNode.updateNodeInfo(nodeInfo);
+					} else {
+						// We now have all the info we need to create a proper node instance
+						const deviceClass = new DeviceClass(
+							nodeInfo.basicDeviceClass,
+							nodeInfo.genericDeviceClass,
+							nodeInfo.specificDeviceClass,
+						);
+
+						newNode = new ZWaveNode(
+							nodeId,
+							this.driver,
+							deviceClass,
+							nodeInfo.supportedCCs,
+							undefined,
+							// Create an empty value DB and specify that it contains no values
+							// to avoid indexing the existing values
+							this.createValueDBForNode(nodeId, new Set()),
+						);
+						this._nodes.set(nodeId, newNode);
+					}
+				}
+
+				// Assume the device is alive
+				// If it is actually a sleeping device, it will be marked as such later
+				newNode.markAsAlive();
+
+				// Perform S0/S2 bootstrapping
+				const bootstrapFailure = await this.proxyBootstrap(
+					newNode,
+					inclCtrlr,
+				);
+
+				// We're done adding this node, notify listeners
+				const result: InclusionResult = bootstrapFailure != undefined
+					? {
+						lowSecurity: true,
+						lowSecurityReason: bootstrapFailure,
+					}
+					: { lowSecurity: false };
+
+				this.setInclusionState(InclusionState.Idle);
+				this.emit("node added", newNode, result);
+				this._proxyInclusionMachine = undefined;
+
+				if (inclCtrlr && newState.step != undefined) {
+					const step = newState.step;
+					newNode.once("ready", () => {
+						this.driver.controllerLog.logNode(
+							inclCtrlr.nodeId,
+							`Notifying inclusion controller of finished inclusion`,
+						);
+						// Create API without checking for support
+						const api = inclCtrlr.createAPI(
+							CommandClasses["Inclusion Controller"],
+							false,
+						);
+						void api
+							.completeStep(step, InclusionControllerStatus.OK)
+							.catch(noop);
+					});
+				}
+
+				return;
+			}
+
+			case "interview": {
+				// We end up here after we received a NIF but no initiate command
+				// Just emit the "node added" event so the interview can start
+				// Clean up
+				this._proxyInclusionMachine = undefined;
+				if (this._proxyInclusionInitiateTimeout) {
+					clearTimeout(this._proxyInclusionInitiateTimeout);
+					this._proxyInclusionInitiateTimeout = undefined;
+				}
+
+				this.setInclusionState(InclusionState.Idle);
+				this.emit("node added", newState.newNode, {
+					lowSecurity: false,
+				});
+				this._proxyInclusionMachine = undefined;
+
+				return;
+			}
+		}
+	}
+
 	/** @internal */
 	public async handleApplicationUpdateRequest(
 		msg: ApplicationUpdateRequest,
@@ -2049,6 +3648,8 @@ export class ZWaveController
 				// Resolve active pings that would fail otherwise
 				this.driver.resolvePendingPings(node.id);
 
+				node.emit("node info received", node);
+
 				if (
 					node.canSleep
 					&& node.supportsCC(CommandClasses["Wake Up"])
@@ -2061,10 +3662,16 @@ export class ZWaveController
 			}
 		} else if (
 			msg instanceof ApplicationUpdateRequestSmartStartHomeIDReceived
+			|| msg
+				instanceof ApplicationUpdateRequestSmartStartLongRangeHomeIDReceived
 		) {
-			// the controller is in Smart Start learn mode and a node requests inclusion via Smart Start
+			const isLongRange = msg
+				instanceof ApplicationUpdateRequestSmartStartLongRangeHomeIDReceived;
+			// The controller is in Smart Start learn mode and a node requests inclusion via Smart Start
 			this.driver.controllerLog.print(
-				"Received Smart Start inclusion request",
+				`Received Smart Start inclusion request${
+					isLongRange ? " (Z-Wave Long Range)" : ""
+				}`,
 			);
 
 			if (
@@ -2078,21 +3685,65 @@ export class ZWaveController
 			}
 
 			// Check if the node is on the provisioning list
-			const provisioningEntry = this.provisioningList.find((entry) =>
-				nwiHomeIdFromDSK(dskFromString(entry.dsk)).equals(
-					msg.nwiHomeId,
-				)
-			);
-			if (!provisioningEntry) {
+			const entry = this.provisioningList.find((entry) => {
+				if (
+					!areUint8ArraysEqual(
+						nwiHomeIdFromDSK(dskFromString(entry.dsk)),
+						msg.nwiHomeId,
+					)
+				) {
+					return false;
+				}
+				// TODO: This is duplicated with the logic in beginInclusionSmartStart
+				const entryProtocol = entry.protocol
+					?? entry.supportedProtocols?.[0]
+					?? Protocols.ZWave;
+				return (entryProtocol === Protocols.ZWaveLongRange)
+					=== isLongRange;
+			});
+			if (!entry) {
 				this.driver.controllerLog.print(
 					"NWI Home ID not found in provisioning list, ignoring request...",
 				);
 				return;
 			} else if (
-				provisioningEntry.status === ProvisioningEntryStatus.Inactive
+				entry.status === ProvisioningEntryStatus.Inactive
 			) {
 				this.driver.controllerLog.print(
 					"The provisioning entry for this node is inactive, ignoring request...",
+				);
+				return;
+			}
+
+			// Discard any invalid security classes that may have been granted. This can happen
+			// when switching the protocol to ZWLR for a device that requests S2 Unauthenticated
+			// for Z-Wave Classic.
+			const provisioningEntry = cloneDeep(entry);
+			if (isLongRange) {
+				provisioningEntry.securityClasses = provisioningEntry
+					.securityClasses.filter((sc) =>
+						sc === SecurityClass.S2_AccessControl
+						|| sc === SecurityClass.S2_Authenticated
+					);
+			}
+
+			// Ignore provisioning entries where some of the granted keys are not configured
+			const securityManager = isLongRange
+				? this.driver.securityManagerLR
+				: this.driver.securityManager2;
+			const missingKeys = provisioningEntry.securityClasses.filter(
+				(sc) => !securityManager?.hasKeysForSecurityClass(sc),
+			);
+			if (missingKeys.length > 0) {
+				this.driver.controllerLog.print(
+					`Ignoring inclusion request because the following security classes were granted but have no key configured:${
+						missingKeys.map((sc) =>
+							`\n· ${getEnumMemberName(SecurityClass, sc)}${
+								isLongRange ? " (Long Range)" : ""
+							}`
+						).join("")
+					}`,
+					"error",
 				);
 				return;
 			}
@@ -2137,7 +3788,7 @@ export class ZWaveController
 			const nodeInfo = msg.nodeInformation;
 
 			// It can happen that this is received for a node that is already part of the network:
-			// https://github.com/zwave-js/node-zwave-js/issues/5781
+			// https://github.com/zwave-js/zwave-js/issues/5781
 			// In this case, ignore this message to prevent chaos.
 
 			if (this._nodes.has(nodeId)) {
@@ -2148,10 +3799,13 @@ export class ZWaveController
 				return;
 			}
 
-			this.setInclusionState(InclusionState.Busy);
+			// It can also happen that this is received while we're including that node ourselves.
+			// In this case, we also ignore the message, otherwise we'd fail security bootstrapping.
+			if (this.inclusionState === InclusionState.Including) {
+				return;
+			}
 
 			const deviceClass = new DeviceClass(
-				this.driver.configManager,
 				nodeInfo.basicDeviceClass,
 				nodeInfo.genericDeviceClass,
 				nodeInfo.specificDeviceClass,
@@ -2176,11 +3830,20 @@ export class ZWaveController
 			});
 
 			this.driver.controllerLog.print(
-				`Node ${newNode.id} was included by another controller:
-basic device class:    ${newNode.deviceClass?.basic.label}
-generic device class:  ${newNode.deviceClass?.generic.label}
-specific device class: ${newNode.deviceClass?.specific.label}
-supported CCs: ${
+				`Node ${newNode.id} was included by another controller:${
+					newNode.deviceClass
+						? `
+  basic device class:    ${
+							getEnumMemberName(
+								BasicDeviceClass,
+								newNode.deviceClass.basic,
+							)
+						}
+  generic device class:  ${newNode.deviceClass.generic.label}
+  specific device class: ${newNode.deviceClass.specific.label}`
+						: ""
+				}
+  supported CCs: ${
 					nodeInfo.supportedCCs
 						.map((cc) =>
 							`\n  · ${CommandClasses[cc]} (${num2hex(cc)})`
@@ -2189,153 +3852,37 @@ supported CCs: ${
 				}`,
 			);
 
-			this.driver.controllerLog.logNode(
-				nodeId,
-				"Waiting for initiate command to bootstrap node...",
-			);
-
-			// Handle inclusion in the background
-			process.nextTick(async () => {
-				// If an Inclusion Controller that does not support the Inclusion Controller Command Class includes a
-				// new node in a network, the SIS will never receive an Inclusion Controller Initiate Command. If no
-				// Initiate Command has been received approximately 10 seconds after a new node has been added to a
-				// network, the SIS SHOULD start interviewing the newly included node
-
-				const initiate = await this.driver
-					.waitForCommand<
-						SinglecastCC<InclusionControllerCCInitiate>
-					>(
-						(cc) =>
-							cc instanceof InclusionControllerCCInitiate
-							&& cc.isSinglecast()
-							&& cc.includedNodeId === nodeId
-							&& cc.step
-								=== InclusionControllerStep.ProxyInclusion,
-						10000,
-					)
-					.catch(() => undefined);
-
-				// Assume the device is alive
-				// If it is actually a sleeping device, it will be marked as such later
-				newNode.markAsAlive();
-
-				let inclCtrlr: ZWaveNode | undefined;
-				let bootstrapFailure: SecurityBootstrapFailure | undefined;
-
-				if (initiate) {
-					inclCtrlr = this.nodes.getOrThrow(initiate.nodeId);
-
-					this.driver.controllerLog.logNode(
-						nodeId,
-						`Initiate command received from node ${inclCtrlr.id}`,
-					);
-
-					// Inclusion is handled by the inclusion controller, which (hopefully) sets the SUC return route
-					newNode.hasSUCReturnRoute = true;
-
-					// SIS, A, MUST request a Node Info Frame from Joining Node, B
-					const requestedNodeInfo = await newNode
-						.requestNodeInfo()
-						.catch(() => undefined);
-					if (requestedNodeInfo) {
-						newNode.updateNodeInfo(requestedNodeInfo);
-					}
-
-					// Perform S0/S2 bootstrapping
-					bootstrapFailure = await this.proxyBootstrap(
-						newNode,
-						inclCtrlr,
-					);
-				} else {
-					// No command received, bootstrap node by ourselves
-					this.driver.controllerLog.logNode(
-						nodeId,
-						"no initiate command received, bootstrapping node...",
-					);
-
-					// Assign SUC return route to make sure the node knows where to get its routes from
-					newNode.hasSUCReturnRoute = await this
-						.assignSUCReturnRoutes(newNode.id);
-
-					// Include using the default inclusion strategy:
-					// * Use S2 if possible,
-					// * only use S0 if necessary,
-					// * use no encryption otherwise
-					if (newNode.supportsCC(CommandClasses["Security 2"])) {
-						bootstrapFailure = await this.secureBootstrapS2(
-							newNode,
-						);
-						if (bootstrapFailure == undefined) {
-							const actualSecurityClass = newNode
-								.getHighestSecurityClass();
-							if (
-								actualSecurityClass == undefined
-								|| actualSecurityClass
-									< SecurityClass.S2_Unauthenticated
-							) {
-								bootstrapFailure =
-									SecurityBootstrapFailure.Unknown;
-							}
-						}
-					} else if (
-						newNode.supportsCC(CommandClasses.Security)
-						&& (deviceClass.specific ?? deviceClass.generic)
-							.requiresSecurity
-					) {
-						bootstrapFailure = await this.secureBootstrapS0(
-							newNode,
-						);
-						if (bootstrapFailure == undefined) {
-							const actualSecurityClass = newNode
-								.getHighestSecurityClass();
-							if (
-								actualSecurityClass == undefined
-								|| actualSecurityClass < SecurityClass.S0_Legacy
-							) {
-								bootstrapFailure =
-									SecurityBootstrapFailure.Unknown;
-							}
-						}
-					} else {
-						// Remember that no security classes were granted
-						for (const secClass of securityClassOrder) {
-							newNode.securityClasses.set(secClass, false);
-						}
-					}
-				}
-
-				// We're done adding this node, notify listeners
-				const result: InclusionResult = bootstrapFailure != undefined
-					? {
-						lowSecurity: true,
-						lowSecurityReason: bootstrapFailure,
-					}
-					: { lowSecurity: false };
-
-				this.setInclusionState(InclusionState.Idle);
-				this.emit("node added", newNode, result);
-
-				if (inclCtrlr && initiate) {
-					const inclCtrlrId = inclCtrlr.id;
-					const step = initiate.step;
-					newNode.once("ready", () => {
-						this.driver.controllerLog.logNode(
-							nodeId,
-							`Notifying node ${inclCtrlrId} of finished inclusion`,
-						);
-						// Create API without checking for support
-						const api = inclCtrlr!.createAPI(
-							CommandClasses["Inclusion Controller"],
-							false,
-						);
-						void api
-							.completeStep(step, InclusionControllerStatus.OK)
-							// eslint-disable-next-line @typescript-eslint/no-empty-function
-							.catch(() => {});
-					});
-				}
+			await this.updateProxyInclusionMachine({
+				value: "NIF",
+				nodeInfo,
+				newNode,
 			});
+		} else if (msg instanceof ApplicationUpdateRequestSUCIdChanged) {
+			this._sucNodeId = msg.sucNodeID;
+			// TODO: Emit event or what?
 		}
+	}
+
+	/**
+	 * @internal
+	 * Handles proxy inclusion requests from an inclusion controller
+	 */
+	public handleInclusionControllerCCInitiateProxyInclusion(
+		initiate: InclusionControllerCCInitiate,
+	): void {
+		if (initiate.step !== InclusionControllerStep.ProxyInclusion) {
+			throw new ZWaveError(
+				"Expected an inclusion controller proxy inclusion request, but got a different step",
+				ZWaveErrorCodes.Argument_Invalid,
+			);
+		}
+
+		void this.updateProxyInclusionMachine({
+			value: "INITIATE",
+			step: initiate.step,
+			inclusionControllerNodeId: initiate.nodeId as number,
+			includedNodeId: initiate.includedNodeId,
+		}).catch(noop);
 	}
 
 	/**
@@ -2396,13 +3943,11 @@ supported CCs: ${
 				newNode.updateNodeInfo(requestedNodeInfo);
 
 				// TODO: Check if this stuff works for a normal replace too
-				const deviceClass = new DeviceClass(
-					this.driver.configManager,
+				newNode["deviceClass"] = new DeviceClass(
 					requestedNodeInfo.basicDeviceClass,
 					requestedNodeInfo.genericDeviceClass,
 					requestedNodeInfo.specificDeviceClass,
 				);
-				newNode["applyDeviceClass"](deviceClass);
 			}
 
 			// Perform S0/S2 bootstrapping
@@ -2435,8 +3980,7 @@ supported CCs: ${
 				);
 				void api
 					.completeStep(initiate.step, InclusionControllerStatus.OK)
-					// eslint-disable-next-line @typescript-eslint/no-empty-function
-					.catch(() => {});
+					.catch(noop);
 			});
 		});
 	}
@@ -2467,6 +4011,9 @@ supported CCs: ${
 				) {
 					bootstrapFailure = SecurityBootstrapFailure.Unknown;
 				}
+			}
+			if (bootstrapFailure != undefined) {
+				newNode.failedS2Bootstrapping = true;
 			}
 		} else if (
 			newNode.supportsCC(CommandClasses.Security)
@@ -2533,6 +4080,7 @@ supported CCs: ${
 
 	private async secureBootstrapS0(
 		node: ZWaveNode,
+		nodeIsController: boolean,
 		assumeSupported: boolean = false,
 	): Promise<SecurityBootstrapFailure | undefined> {
 		// When bootstrapping with S0, no other keys are granted
@@ -2579,7 +4127,7 @@ supported CCs: ${
 				() =>
 					api.setNetworkKey(this.driver.securityManager!.networkKey),
 			];
-			if (this._includeController) {
+			if (nodeIsController) {
 				// Tell the controller which security scheme to use
 				tasks.push(async () => {
 					// Request nonce (for security scheme) manually, so it has the longer timeout
@@ -2603,6 +4151,12 @@ supported CCs: ${
 
 			// Remember that the node was granted the S0 security class
 			node.securityClasses.set(SecurityClass.S0_Legacy, true);
+
+			this.driver.controllerLog.logNode(node.id, {
+				message: `Security S0 bootstrapping successful`,
+			});
+
+			// success 🎉
 		} catch (e) {
 			let errorMessage =
 				`Security S0 bootstrapping failed, the node was not granted the S0 security class`;
@@ -2645,6 +4199,14 @@ supported CCs: ${
 
 	private async secureBootstrapS2(
 		node: ZWaveNode,
+		// inclusionOptions is passed during normal inclusion, and undefined
+		// when we do proxy bootstrapping for an inclusion controller
+		inclusionOptions?: InclusionOptionsInternal & {
+			strategy:
+				| InclusionStrategy.Default
+				| InclusionStrategy.Security_S2
+				| InclusionStrategy.SmartStart;
+		},
 		assumeSupported: boolean = false,
 	): Promise<SecurityBootstrapFailure | undefined> {
 		const unGrantSecurityClasses = () => {
@@ -2653,22 +4215,17 @@ supported CCs: ${
 			}
 		};
 
-		if (!this.driver.securityManager2) {
+		const securityManager = node.protocol === Protocols.ZWaveLongRange
+			? this.driver.securityManagerLR
+			: this.driver.securityManager2;
+
+		if (!securityManager) {
 			// Remember that the node was NOT granted any S2 security classes
 			unGrantSecurityClasses();
 			return SecurityBootstrapFailure.NoKeysConfigured;
 		}
 
 		let userCallbacks: InclusionUserCallbacks;
-		const inclusionOptions = this._inclusionOptions as
-			| (InclusionOptionsInternal & {
-				// This is the type when we end up here during normal inclusion
-				strategy:
-					| InclusionStrategy.Security_S2
-					| InclusionStrategy.SmartStart;
-			})
-			// And this when we do proxy bootstrapping for an inclusion controller
-			| undefined;
 		if (
 			inclusionOptions
 			&& "provisioning" in inclusionOptions
@@ -2679,7 +4236,6 @@ supported CCs: ${
 			const fullDSK = inclusionOptions.provisioning.dsk;
 			// SmartStart and S2 with QR code are pre-provisioned, so we don't need to ask the user for anything
 			userCallbacks = {
-				// eslint-disable-next-line @typescript-eslint/no-empty-function
 				abort() {},
 				grantSecurityClasses: (requested) => {
 					return Promise.resolve({
@@ -2726,8 +4282,8 @@ supported CCs: ${
 
 		const deleteTempKey = () => {
 			// Whatever happens, no further communication needs the temporary key
-			this.driver.securityManager2?.deleteNonce(node.id);
-			this.driver.securityManager2?.tempKeys.delete(node.id);
+			securityManager.deleteNonce(node.id);
+			securityManager.tempKeys.delete(node.id);
 		};
 
 		// Allow canceling the bootstrapping process
@@ -2768,6 +4324,17 @@ supported CCs: ${
 				return SecurityBootstrapFailure.UserCanceled;
 			};
 
+			const abortTimeout = async () => {
+				this.driver.controllerLog.logNode(node.id, {
+					message:
+						`Security S2 bootstrapping failed: a secure inclusion timer has elapsed`,
+					level: "warn",
+				});
+
+				await abort();
+				return SecurityBootstrapFailure.Timeout;
+			};
+
 			// Ask the node for its desired security classes and key exchange params
 			const kexParams = await api
 				.withOptions({ reportTimeoutMs: inclusionTimeouts.TA1 })
@@ -2783,6 +4350,16 @@ supported CCs: ${
 			}
 
 			// Validate the response
+			// Echo flag must be false
+			if (kexParams.echo) {
+				this.driver.controllerLog.logNode(node.id, {
+					message:
+						`Security S2 bootstrapping failed: KEX Report unexpectedly has the echo flag set.`,
+					level: "warn",
+				});
+				await abort(KEXFailType.NoVerify);
+				return SecurityBootstrapFailure.ParameterMismatch;
+			}
 			// At the time of implementation, only KEXScheme1 and Curve25519 are defined.
 			// The certification testing ensures that no other bits are set, so we need to check that too.
 			// Not sure why this choice is made, since it essentially breaks any forwards compatibility
@@ -2812,7 +4389,18 @@ supported CCs: ${
 				});
 				await abort(KEXFailType.NoSupportedCurve);
 				return SecurityBootstrapFailure.ParameterMismatch;
+			} else if (kexParams.requestCSA) {
+				// We do not support CSA at the moment, so it is never granted.
+				// Alternatively, filter out S2 Authenticated and S2 Access Control
+				this.driver.controllerLog.logNode(node.id, {
+					message:
+						`Security S2 bootstrapping failed: CSA requested but not granted.`,
+					level: "warn",
+				});
+				await abort(KEXFailType.BootstrappingCanceled);
+				return SecurityBootstrapFailure.ParameterMismatch;
 			}
+
 			const supportedKeys = kexParams.requestedKeys.filter((k) =>
 				securityClassOrder.includes(k as any)
 			);
@@ -2875,7 +4463,8 @@ supported CCs: ${
 					cc instanceof Security2CCPublicKeyReport
 					|| cc instanceof Security2CCKEXFail,
 				inclusionTimeouts.TA2,
-			);
+			).catch(() => "timeout" as const);
+			if (pubKeyResponse === "timeout") return abortTimeout();
 			if (
 				pubKeyResponse instanceof Security2CCKEXFail
 				|| pubKeyResponse.includingNode
@@ -2889,23 +4478,15 @@ supported CCs: ${
 				await abort();
 				return SecurityBootstrapFailure.NodeCanceled;
 			}
-			const nodePublicKey = pubKeyResponse.publicKey;
+			const nodePublicKey = Bytes.from(pubKeyResponse.publicKey);
 
 			// This is the starting point of the timer TAI2.
 			const timerStartTAI2 = Date.now();
 
 			// Generate ECDH key pair. We need to immediately send the other node our public key,
 			// so it won't abort bootstrapping
-			const keyPair = await util.promisify(crypto.generateKeyPair)(
-				"x25519",
-			);
-			const publicKey = decodeX25519KeyDER(
-				keyPair.publicKey.export({
-					type: "spki",
-					format: "der",
-				}),
-			);
-			await api.sendPublicKey(publicKey);
+			const keyPair = await generateECDHKeyPair();
+			await api.sendPublicKey(keyPair.publicKey);
 			// After this, the node will start sending us a KEX SET every 10 seconds.
 			// We won't be able to decode it until the DSK was verified
 
@@ -2915,7 +4496,7 @@ supported CCs: ${
 			) {
 				// For authenticated encryption, the DSK (first 16 bytes of the public key) is obfuscated (missing the first 2 bytes)
 				// Request the user to enter the missing part as a 5-digit PIN
-				const dsk = dskToString(nodePublicKey.slice(0, 16)).slice(5);
+				const dsk = dskToString(nodePublicKey.subarray(0, 16)).slice(5);
 
 				// The time the user has to enter the PIN is limited by the timeout TAI2
 				const tai2RemainingMs = inclusionTimeouts.TAI2
@@ -2957,22 +4538,21 @@ supported CCs: ${
 			}
 
 			// After the user has verified the DSK, we can derive the shared secret
-			// Z-Wave works with the "raw" keys, so this is a tad complicated
-			const sharedSecret = crypto.diffieHellman({
-				publicKey: crypto.createPublicKey({
-					key: encodeX25519KeyDERSPKI(nodePublicKey),
-					format: "der",
-					type: "spki",
-				}),
+			const sharedSecret = await deriveSharedECDHSecret({
+				publicKey: nodePublicKey,
 				privateKey: keyPair.privateKey,
 			});
 
 			// Derive temporary key from ECDH key pair - this will allow us to receive the node's KEX SET commands
-			const tempKeys = deriveTempKeys(
-				computePRK(sharedSecret, publicKey, nodePublicKey),
+			const tempKeys = await deriveTempKeys(
+				await computePRK(
+					sharedSecret,
+					keyPair.publicKey,
+					nodePublicKey,
+				),
 			);
-			this.driver.securityManager2.deleteNonce(node.id);
-			this.driver.securityManager2.tempKeys.set(node.id, {
+			securityManager.deleteNonce(node.id);
+			securityManager.tempKeys.set(node.id, {
 				keyCCM: tempKeys.tempKeyCCM,
 				personalizationString: tempKeys.tempPersonalizationString,
 			});
@@ -2989,7 +4569,7 @@ supported CCs: ${
 				return abortUser();
 			}
 
-			const keySetEcho = await Promise.race([
+			const kexSetEcho = await Promise.race([
 				this.driver.waitForCommand<
 					Security2CCKEXSet | Security2CCKEXFail
 				>(
@@ -2997,17 +4577,18 @@ supported CCs: ${
 						cc instanceof Security2CCKEXSet
 						|| cc instanceof Security2CCKEXFail,
 					tai2RemainingMs,
-				),
+				).catch(() => "timeout" as const),
 				this.cancelBootstrapS2Promise,
 			]);
-			if (typeof keySetEcho === "number") {
+			if (kexSetEcho === "timeout") return abortTimeout();
+			if (typeof kexSetEcho === "number") {
 				// The bootstrapping process was canceled - this is most likely because the PIN was incorrect
 				// and the node's commands cannot be decoded
-				await abort(keySetEcho);
+				await abort(kexSetEcho);
 				return SecurityBootstrapFailure.S2IncorrectPIN;
 			}
 			// Validate that the received command contains the correct list of keys
-			if (keySetEcho instanceof Security2CCKEXFail) {
+			if (kexSetEcho instanceof Security2CCKEXFail) {
 				this.driver.controllerLog.logNode(node.id, {
 					message:
 						`The joining node canceled the Security S2 bootstrapping.`,
@@ -3016,7 +4597,7 @@ supported CCs: ${
 				});
 				await abort();
 				return SecurityBootstrapFailure.NodeCanceled;
-			} else if (!keySetEcho.echo) {
+			} else if (!kexSetEcho.echo) {
 				this.driver.controllerLog.logNode(node.id, {
 					message:
 						`Security S2 bootstrapping failed: KEXSet received without echo flag`,
@@ -3025,8 +4606,17 @@ supported CCs: ${
 				});
 				await abort(KEXFailType.WrongSecurityLevel);
 				return SecurityBootstrapFailure.NodeCanceled;
+			} else if (kexSetEcho._reserved !== 0) {
+				this.driver.controllerLog.logNode(node.id, {
+					message:
+						`Security S2 bootstrapping failed: Invalid KEXSet received`,
+					direction: "inbound",
+					level: "warn",
+				});
+				await abort(KEXFailType.WrongSecurityLevel);
+				return SecurityBootstrapFailure.NodeCanceled;
 			} else if (
-				!keySetEcho.isEncapsulatedWith(
+				!kexSetEcho.isEncapsulatedWith(
 					CommandClasses["Security 2"],
 					Security2Command.MessageEncapsulation,
 				)
@@ -3040,8 +4630,8 @@ supported CCs: ${
 				await abort(KEXFailType.WrongSecurityLevel);
 				return SecurityBootstrapFailure.S2WrongSecurityLevel;
 			} else if (
-				keySetEcho.grantedKeys.length !== grantedKeys.length
-				|| !keySetEcho.grantedKeys.every((k) => grantedKeys.includes(k))
+				kexSetEcho.grantedKeys.length !== grantedKeys.length
+				|| !kexSetEcho.grantedKeys.every((k) => grantedKeys.includes(k))
 			) {
 				this.driver.controllerLog.logNode(node.id, {
 					message:
@@ -3052,7 +4642,7 @@ supported CCs: ${
 				return SecurityBootstrapFailure.S2WrongSecurityLevel;
 			}
 			// Confirm the keys - the node will start requesting the granted keys in response
-			await api.confirmGrantedKeys({
+			await api.confirmRequestedKeys({
 				requestCSA: kexParams.requestCSA,
 				requestedKeys: [...kexParams.requestedKeys],
 				supportedECDHProfiles: [...kexParams.supportedECDHProfiles],
@@ -3069,8 +4659,10 @@ supported CCs: ${
 						cc instanceof Security2CCNetworkKeyGet
 						|| cc instanceof Security2CCKEXFail,
 					inclusionTimeouts.TA3,
-				);
-				if (keyRequest instanceof Security2CCKEXFail) {
+				).catch(() => "timeout" as const);
+				if (keyRequest === "timeout") {
+					return abortTimeout();
+				} else if (keyRequest instanceof Security2CCKEXFail) {
 					this.driver.controllerLog.logNode(node.id, {
 						message:
 							`The joining node canceled the Security S2 bootstrapping.`,
@@ -3079,12 +4671,26 @@ supported CCs: ${
 					});
 					await abort();
 					return SecurityBootstrapFailure.NodeCanceled;
+				} else if (
+					!keyRequest.isEncapsulatedWith(
+						CommandClasses["Security 2"],
+						Security2Command.MessageEncapsulation,
+					)
+				) {
+					this.driver.controllerLog.logNode(node.id, {
+						message:
+							`Security S2 bootstrapping failed: Command received without encryption`,
+						direction: "inbound",
+						level: "warn",
+					});
+					await abort(KEXFailType.WrongSecurityLevel);
+					return SecurityBootstrapFailure.S2WrongSecurityLevel;
 				}
 
 				const securityClass = keyRequest.requestedKey;
 				// Ensure it was received encrypted with the temporary key
 				if (
-					!this.driver.securityManager2.hasUsedSecurityClass(
+					!securityManager.hasUsedSecurityClass(
 						node.id,
 						SecurityClass.Temporary,
 					)
@@ -3107,16 +4713,18 @@ supported CCs: ${
 					return SecurityBootstrapFailure.S2WrongSecurityLevel;
 				}
 
+				// We need to temporarily mark this security class as granted, so the following exchange will use this
+				// key for decryption
+				// FIXME: Is this actually necessary?
+				node.securityClasses.set(securityClass, true);
+
 				// Send the node the requested key
 				await api.sendNetworkKey(
 					securityClass,
-					this.driver.securityManager2.getKeysForSecurityClass(
+					securityManager.getKeysForSecurityClass(
 						securityClass,
 					).pnk,
 				);
-				// We need to temporarily mark this security class as granted, so the following exchange will use this
-				// key for decryption
-				node.securityClasses.set(securityClass, true);
 
 				// And wait for verification
 				const verify = await this.driver.waitForCommand<
@@ -3126,7 +4734,9 @@ supported CCs: ${
 						cc instanceof Security2CCNetworkKeyVerify
 						|| cc instanceof Security2CCKEXFail,
 					inclusionTimeouts.TA4,
-				);
+				).catch(() => "timeout" as const);
+				if (verify === "timeout") return abortTimeout();
+
 				if (verify instanceof Security2CCKEXFail) {
 					this.driver.controllerLog.logNode(node.id, {
 						message:
@@ -3139,7 +4749,7 @@ supported CCs: ${
 				}
 
 				if (
-					!this.driver.securityManager2.hasUsedSecurityClass(
+					!securityManager.hasUsedSecurityClass(
 						node.id,
 						securityClass,
 					)
@@ -3158,7 +4768,7 @@ supported CCs: ${
 				// so our logic to use the highest security class for decryption might be problematic. Therefore delete the
 				// security class for now.
 				node.securityClasses.delete(securityClass);
-				this.driver.securityManager2.deleteNonce(node.id);
+				securityManager.deleteNonce(node.id);
 				await api.confirmKeyVerification();
 			}
 
@@ -3168,7 +4778,8 @@ supported CCs: ${
 			>(
 				(cc) => cc instanceof Security2CCTransferEnd,
 				inclusionTimeouts.TA5,
-			);
+			).catch(() => "timeout" as const);
+			if (transferEnd === "timeout") return abortTimeout();
 			if (!transferEnd.keyRequestComplete) {
 				// S2 bootstrapping failed
 				this.driver.controllerLog.logNode(node.id, {
@@ -3188,7 +4799,7 @@ supported CCs: ${
 				);
 			}
 			// Remember the DSK (first 16 bytes of the public key)
-			node.dsk = nodePublicKey.slice(0, 16);
+			node.dsk = nodePublicKey.subarray(0, 16);
 
 			this.driver.controllerLog.logNode(node.id, {
 				message:
@@ -3208,10 +4819,12 @@ supported CCs: ${
 		} catch (e) {
 			let errorMessage =
 				`Security S2 bootstrapping failed, the node was not granted any S2 security class`;
+			let result = SecurityBootstrapFailure.Unknown;
 			if (!isZWaveError(e)) {
 				errorMessage += `: ${e as any}`;
 			} else if (e.code === ZWaveErrorCodes.Controller_MessageExpired) {
 				errorMessage += ": a secure inclusion timer has elapsed.";
+				result = SecurityBootstrapFailure.Timeout;
 			} else if (
 				e.code !== ZWaveErrorCodes.Controller_MessageDropped
 				&& e.code !== ZWaveErrorCodes.Controller_NodeTimeout
@@ -3222,6 +4835,8 @@ supported CCs: ${
 			// Remember that the node was NOT granted any S2 security classes
 			unGrantSecurityClasses();
 			node.removeCC(CommandClasses["Security 2"]);
+
+			return result;
 		} finally {
 			// Whatever happens, no further communication needs the temporary key
 			deleteTempKey();
@@ -3231,616 +4846,21 @@ supported CCs: ${
 		}
 	}
 
-	/**
-	 * Is called when an AddNode request is received from the controller.
-	 * Handles and controls the inclusion process.
-	 */
-	private async handleAddNodeStatusReport(
-		msg: AddNodeToNetworkRequestStatusReport,
-	): Promise<boolean> {
-		this.driver.controllerLog.print(
-			`handling add node request (status = ${AddNodeStatus[msg.status]})`,
-		);
-
-		if (
-			this._inclusionState !== InclusionState.Including
-			|| this._inclusionOptions == undefined
-		) {
-			this.driver.controllerLog.print(
-				`  inclusion is NOT active, ignoring it...`,
-			);
-			return true; // Don't invoke any more handlers
-		}
-
-		switch (msg.status) {
-			case AddNodeStatus.Failed:
-				// This code is handled elsewhere for starting the inclusion, so this means
-				// that adding a node failed
-				this.driver.controllerLog.print(
-					`Adding the node failed`,
-					"error",
-				);
-				this.emit("inclusion failed");
-
-				// in any case, stop the inclusion process so we don't accidentally add another node
-				try {
-					await this.stopInclusion();
-				} catch {
-					/* ok */
-				}
-				return true; // Don't invoke any more handlers
-			case AddNodeStatus.AddingController:
-				this._includeController = true;
-			// fall through!
-			case AddNodeStatus.AddingSlave: {
-				// this is called when a new node is added
-				this._nodePendingInclusion = new ZWaveNode(
-					msg.statusContext!.nodeId,
-					this.driver,
-					new DeviceClass(
-						this.driver.configManager,
-						msg.statusContext!.basicDeviceClass!,
-						msg.statusContext!.genericDeviceClass!,
-						msg.statusContext!.specificDeviceClass!,
-					),
-					msg.statusContext!.supportedCCs,
-					msg.statusContext!.controlledCCs,
-					// Create an empty value DB and specify that it contains no values
-					// to avoid indexing the existing values
-					this.createValueDBForNode(
-						msg.statusContext!.nodeId,
-						new Set(),
-					),
-				);
-				// TODO: According to INS13954, there are several more steps and different timeouts when including a controller
-				// For now do the absolute minimum - that is include the controller
-				return true; // Don't invoke any more handlers
-			}
-			case AddNodeStatus.ProtocolDone: {
-				// this is called after a new node is added
-				// stop the inclusion process so we don't accidentally add another node
-				let nodeId: number | undefined;
-				try {
-					nodeId = await this.finishInclusion();
-				} catch {
-					// ignore the error
-				}
-
-				// It is recommended to send another STOP command to the controller
-				try {
-					await this.stopInclusionNoCallback();
-				} catch {
-					// ignore the error
-				}
-
-				if (!nodeId || !this._nodePendingInclusion) {
-					// The inclusion did not succeed
-					this.setInclusionState(InclusionState.Idle);
-					this._nodePendingInclusion = undefined;
-					return true;
-				} else if (nodeId === NODE_ID_BROADCAST) {
-					// No idea how this can happen but it dit at least once
-					this.driver.controllerLog.print(
-						`Cannot add a node with the Node ID ${NODE_ID_BROADCAST}, aborting...`,
-						"warn",
-					);
-					this.setInclusionState(InclusionState.Idle);
-					this._nodePendingInclusion = undefined;
-					return true;
-				} else if (this._nodes.has(nodeId)) {
-					// Someone tried to include a node again, although it is part of the network already.
-					this.driver.controllerLog.print(
-						`Cannot add node ${nodeId} as it is already part of the network. Aborting...`,
-						"warn",
-					);
-					this.setInclusionState(InclusionState.Idle);
-					this._nodePendingInclusion = undefined;
-					return true;
-				}
-
-				// We're technically done with the inclusion but should not include
-				// anything else until the node has been bootstrapped
-				this.setInclusionState(InclusionState.Busy);
-
-				// Inclusion is now completed, bootstrap the node
-				const newNode = this._nodePendingInclusion;
-
-				const supportedCCs = [
-					...newNode.implementedCommandClasses.entries(),
-				]
-					.filter(([, info]) => info.isSupported)
-					.map(([cc]) => cc);
-				const controlledCCs = [
-					...newNode.implementedCommandClasses.entries(),
-				]
-					.filter(([, info]) => info.isControlled)
-					.map(([cc]) => cc);
-
-				this.emit("node found", {
-					id: newNode.id,
-					deviceClass: newNode.deviceClass,
-					supportedCCs,
-					controlledCCs,
-				});
-
-				this.driver.controllerLog.print(
-					`finished adding node ${newNode.id}:
-  basic device class:    ${newNode.deviceClass?.basic.label}
-  generic device class:  ${newNode.deviceClass?.generic.label}
-  specific device class: ${newNode.deviceClass?.specific.label}
-  supported CCs: ${
-						supportedCCs
-							.map((cc) =>
-								`\n  · ${CommandClasses[cc]} (${num2hex(cc)})`
-							)
-							.join("")
-					}
-  controlled CCs: ${
-						controlledCCs
-							.map((cc) =>
-								`\n  · ${CommandClasses[cc]} (${num2hex(cc)})`
-							)
-							.join("")
-					}`,
-				);
-				// remember the node
-				this._nodes.set(newNode.id, newNode);
-				this._nodePendingInclusion = undefined;
-
-				// We're communicating with the device, so assume it is alive
-				// If it is actually a sleeping device, it will be marked as such later
-				newNode.markAsAlive();
-
-				// Assign SUC return route to make sure the node knows where to get its routes from
-				newNode.hasSUCReturnRoute = await this.assignSUCReturnRoutes(
-					newNode.id,
-				);
-
-				const opts = this._inclusionOptions;
-
-				let bootstrapFailure: SecurityBootstrapFailure | undefined;
-				let smartStartFailed = false;
-
-				// A controller performing a SmartStart network inclusion shall perform S2 bootstrapping,
-				// even if the joining node does not show the S2 Command Class in its supported Command Class list.
-				let forceAddedS2Support = false;
-				if (
-					opts.strategy === InclusionStrategy.SmartStart
-					&& !newNode.supportsCC(CommandClasses["Security 2"])
-				) {
-					this.driver.controllerLog.logNode(newNode.id, {
-						message:
-							"does not list S2 as supported, but was included using SmartStart which implies S2 support.",
-						level: "warn",
-					});
-
-					forceAddedS2Support = true;
-					newNode.addCC(CommandClasses["Security 2"], {
-						isSupported: true,
-						version: 1,
-					});
-				}
-
-				// The default inclusion strategy is: Use S2 if possible, only use S0 if necessary, use no encryption otherwise
-				if (
-					newNode.supportsCC(CommandClasses["Security 2"])
-					&& (opts.strategy === InclusionStrategy.Default
-						|| opts.strategy === InclusionStrategy.Security_S2
-						|| opts.strategy === InclusionStrategy.SmartStart)
-				) {
-					bootstrapFailure = await this.secureBootstrapS2(newNode);
-					const actualSecurityClass = newNode
-						.getHighestSecurityClass();
-
-					if (bootstrapFailure == undefined) {
-						if (actualSecurityClass == SecurityClass.S0_Legacy) {
-							// Notify user about potential S0 downgrade attack.
-							// S0 is considered insecure if both controller and node are S2-capable
-							bootstrapFailure =
-								SecurityBootstrapFailure.S0Downgrade;
-
-							this.driver.controllerLog.logNode(newNode.id, {
-								message:
-									"Possible S0 downgrade attack detected!",
-								level: "warn",
-							});
-						} else if (!securityClassIsS2(actualSecurityClass)) {
-							bootstrapFailure = SecurityBootstrapFailure.Unknown;
-						}
-					} else if (opts.strategy === InclusionStrategy.SmartStart) {
-						smartStartFailed = true;
-					}
-
-					if (
-						forceAddedS2Support
-						&& !securityClassIsS2(actualSecurityClass)
-					) {
-						// Remove the fake S2 support again
-						newNode.removeCC(CommandClasses["Security 2"]);
-					}
-				} else if (
-					newNode.supportsCC(CommandClasses.Security)
-					&& (opts.strategy === InclusionStrategy.Security_S0
-						|| (opts.strategy === InclusionStrategy.Default
-							&& (opts.forceSecurity
-								|| (
-									newNode.deviceClass?.specific
-										?? newNode.deviceClass?.generic
-								)?.requiresSecurity)))
-				) {
-					bootstrapFailure = await this.secureBootstrapS0(newNode);
-					if (bootstrapFailure == undefined) {
-						const actualSecurityClass = newNode
-							.getHighestSecurityClass();
-						if (actualSecurityClass == SecurityClass.S0_Legacy) {
-							// If the user chose this, i.e. InclusionStrategy.Security_S0 was used,
-							// then this is the expected outcome and not a failure
-							if (
-								opts.strategy !== InclusionStrategy.Security_S0
-							) {
-								// S0 is considered insecure if both controller and node are S2-capable
-								const nif = await newNode
-									.requestNodeInfo()
-									.catch(() => undefined);
-								if (
-									nif?.supportedCCs.includes(
-										CommandClasses["Security 2"],
-									)
-								) {
-									// Notify user about potential S0 downgrade attack.
-									bootstrapFailure =
-										SecurityBootstrapFailure.S0Downgrade;
-
-									this.driver.controllerLog.logNode(
-										newNode.id,
-										{
-											message:
-												"Possible S0 downgrade attack detected!",
-											level: "warn",
-										},
-									);
-								}
-							}
-						} else {
-							bootstrapFailure = SecurityBootstrapFailure.Unknown;
-						}
-					}
-				} else {
-					// Remember that no security classes were granted
-					for (const secClass of securityClassOrder) {
-						newNode.securityClasses.set(secClass, false);
-					}
-				}
-				this._includeController = false;
-
-				// After an unsuccessful SmartStart inclusion, the node MUST leave the network and return to SmartStart learn mode
-				// The controller should consider the node to be failed.
-				if (smartStartFailed) {
-					try {
-						this.driver.controllerLog.logNode(newNode.id, {
-							message:
-								"SmartStart inclusion failed. Checking if the node needs to be removed.",
-							level: "warn",
-						});
-
-						await this.removeFailedNodeInternal(
-							newNode.id,
-							RemoveNodeReason.SmartStartFailed,
-						);
-
-						this.driver.controllerLog.logNode(newNode.id, {
-							message: "was removed",
-						});
-
-						// The node was removed. Do not emit the "node added" event
-						this.setInclusionState(InclusionState.Idle);
-						return true;
-					} catch {
-						// The node could not be removed, continue
-						this.driver.controllerLog.logNode(newNode.id, {
-							message:
-								"The node is still part of the network, continuing with insecure communication.",
-							level: "warn",
-						});
-					}
-				}
-
-				this.setInclusionState(InclusionState.Idle);
-
-				// We're done adding this node, notify listeners
-				const result: InclusionResult = bootstrapFailure != undefined
-					? {
-						lowSecurity: true,
-						lowSecurityReason: bootstrapFailure,
-					}
-					: { lowSecurity: false };
-
-				this.emit("node added", newNode, result);
-
-				return true; // Don't invoke any more handlers
-			}
-		}
-		// not sure what to do with this message
-		return false;
-	}
-
-	/**
-	 * Is called when an ReplaceFailed request is received from the controller.
-	 * Handles and controls the replace process.
-	 */
-	private async handleReplaceNodeStatusReport(
-		msg: ReplaceFailedNodeRequestStatusReport,
-	): Promise<boolean> {
-		this.driver.controllerLog.print(
-			`handling replace node request (status = ${
-				ReplaceFailedNodeStatus[msg.replaceStatus]
-			})`,
-		);
-
-		if (this._inclusionOptions == undefined) {
-			this.driver.controllerLog.print(
-				`  currently NOT replacing a node, ignoring it...`,
-			);
-			return true; // Don't invoke any more handlers
-		}
-
-		switch (msg.replaceStatus) {
-			case ReplaceFailedNodeStatus.NodeOK:
-				this.setInclusionState(InclusionState.Idle);
-				this._replaceFailedPromise?.reject(
-					new ZWaveError(
-						`The node could not be replaced because it has responded`,
-						ZWaveErrorCodes.ReplaceFailedNode_NodeOK,
-					),
-				);
-				break;
-			case ReplaceFailedNodeStatus.FailedNodeReplaceFailed:
-				this.setInclusionState(InclusionState.Idle);
-				this._replaceFailedPromise?.reject(
-					new ZWaveError(
-						`The failed node has not been replaced`,
-						ZWaveErrorCodes.ReplaceFailedNode_Failed,
-					),
-				);
-				break;
-			case ReplaceFailedNodeStatus.FailedNodeReplace:
-				// failed node is now ready to be replaced and controller is ready to add a new
-				// node with the nodeID of the failed node
-				this.driver.controllerLog.print(
-					`The failed node is ready to be replaced, inclusion started...`,
-				);
-				this.emit(
-					"inclusion started",
-					// TODO: Remove first parameter in next major version
-					this._inclusionOptions.strategy
-						!== InclusionStrategy.Insecure,
-					this._inclusionOptions.strategy,
-				);
-				this.setInclusionState(InclusionState.Including);
-				this._replaceFailedPromise?.resolve(true);
-
-				// stop here, don't emit inclusion failed
-				return true;
-			case ReplaceFailedNodeStatus.FailedNodeReplaceDone:
-				this.driver.controllerLog.print(`The failed node was replaced`);
-				this.emit("inclusion stopped");
-
-				if (this._nodePendingReplace) {
-					this.emit(
-						"node removed",
-						this._nodePendingReplace,
-						RemoveNodeReason.Replaced,
-					);
-					this._nodes.delete(this._nodePendingReplace.id);
-
-					// We're technically done with the replacing but should not include
-					// anything else until the node has been bootstrapped
-					this.setInclusionState(InclusionState.Busy);
-
-					// Create a fresh node instance and forget the old one
-					const newNode = new ZWaveNode(
-						this._nodePendingReplace.id,
-						this.driver,
-						undefined,
-						undefined,
-						undefined,
-						// Create an empty value DB and specify that it contains no values
-						// to avoid indexing the existing values
-						this.createValueDBForNode(
-							this._nodePendingReplace.id,
-							new Set(),
-						),
-					);
-					this._nodePendingReplace = undefined;
-					this._nodes.set(newNode.id, newNode);
-
-					this.emit("node found", {
-						id: newNode.id,
-					});
-
-					// We're communicating with the device, so assume it is alive
-					// If it is actually a sleeping device, it will be marked as such later
-					newNode.markAsAlive();
-
-					// Assign SUC return route to make sure the node knows where to get its routes from
-					newNode.hasSUCReturnRoute = await this
-						.assignSUCReturnRoutes(newNode.id);
-
-					// Try perform the security bootstrap process. When replacing a node, we don't know any supported CCs
-					// yet, so we need to trust the chosen inclusion strategy.
-					const strategy = this._inclusionOptions.strategy;
-					let bootstrapFailure: SecurityBootstrapFailure | undefined;
-					if (strategy === InclusionStrategy.Security_S2) {
-						bootstrapFailure = await this.secureBootstrapS2(
-							newNode,
-							true,
-						);
-						if (bootstrapFailure == undefined) {
-							const actualSecurityClass = newNode
-								.getHighestSecurityClass();
-							if (
-								actualSecurityClass == undefined
-								|| actualSecurityClass
-									< SecurityClass.S2_Unauthenticated
-							) {
-								bootstrapFailure =
-									SecurityBootstrapFailure.Unknown;
-							}
-						}
-					} else if (strategy === InclusionStrategy.Security_S0) {
-						bootstrapFailure = await this.secureBootstrapS0(
-							newNode,
-							true,
-						);
-						if (bootstrapFailure == undefined) {
-							const actualSecurityClass = newNode
-								.getHighestSecurityClass();
-							if (
-								actualSecurityClass == undefined
-								|| actualSecurityClass < SecurityClass.S0_Legacy
-							) {
-								bootstrapFailure =
-									SecurityBootstrapFailure.Unknown;
-							}
-						}
-					} else {
-						// Remember that no security classes were granted
-						for (const secClass of securityClassOrder) {
-							newNode.securityClasses.set(secClass, false);
-						}
-					}
-
-					// We're done adding this node, notify listeners. This also kicks off the node interview
-					const result: InclusionResult =
-						bootstrapFailure != undefined
-							? {
-								lowSecurity: true,
-								lowSecurityReason: bootstrapFailure,
-							}
-							: { lowSecurity: false };
-
-					this.setInclusionState(InclusionState.Idle);
-					this.emit("node added", newNode, result);
-				}
-
-				// stop here, don't emit inclusion failed
-				return true;
-		}
-
-		this.emit("inclusion failed");
-
-		return false; // Don't invoke any more handlers
-	}
-
-	/**
-	 * Is called when a RemoveNode request is received from the controller.
-	 * Handles and controls the exclusion process.
-	 */
-	private async handleRemoveNodeStatusReport(
-		msg: RemoveNodeFromNetworkRequestStatusReport,
-	): Promise<boolean> {
-		this.driver.controllerLog.print(
-			`handling remove node request (status = ${
-				RemoveNodeStatus[msg.status]
-			})`,
-		);
-		if (this._inclusionState !== InclusionState.Excluding) {
-			this.driver.controllerLog.print(
-				`  exclusion is NOT active, ignoring it...`,
-			);
-			return true; // Don't invoke any more handlers
-		}
-
-		switch (msg.status) {
-			case RemoveNodeStatus.Failed:
-				// This code is handled elsewhere for starting the exclusion, so this means
-				// that removing a node failed
-				this.driver.controllerLog.print(
-					`Removing the node failed`,
-					"error",
-				);
-				this.emit("exclusion failed");
-
-				// in any case, stop the exclusion process so we don't accidentally remove another node
-				try {
-					await this.stopExclusion();
-				} catch {
-					/* ok */
-				}
-				return true; // Don't invoke any more handlers
-
-			case RemoveNodeStatus.RemovingSlave:
-			case RemoveNodeStatus.RemovingController: {
-				// this is called when a node is removed
-				this._nodePendingExclusion = this.nodes.get(
-					msg.statusContext!.nodeId,
-				);
-				return true; // Don't invoke any more handlers
-			}
-
-			case RemoveNodeStatus.Reserved_0x05:
-			// The reserved status can be triggered on some controllers by doing the following:
-			// - factory reset the controller without excluding nodes
-			// - include a new node with the same node ID as one on the previous network
-			// - attempt to exclude the old node while the new node is responsive
-			case RemoveNodeStatus.Done: {
-				// this is called when the exclusion was completed
-				// stop the exclusion process so we don't accidentally remove another node
-				try {
-					await this.stopExclusionNoCallback();
-				} catch {
-					/* ok */
-				}
-
-				if (
-					msg.status === RemoveNodeStatus.Reserved_0x05
-					|| !this._nodePendingExclusion
-				) {
-					// The exclusion did not succeed
-					this.setInclusionState(InclusionState.Idle);
-					return true;
-				}
-
-				const nodeId = this._nodePendingExclusion.id;
-				this.driver.controllerLog.print(`Node ${nodeId} was removed`);
-
-				// Avoid automatic re-inclusion using SmartStart if desired
-				switch (this._exclusionOptions?.strategy) {
-					case ExclusionStrategy.Unprovision:
-						this.unprovisionSmartStartNode(nodeId);
-						break;
-
-					case ExclusionStrategy.DisableProvisioningEntry: {
-						const entry = this.getProvisioningEntryInternal(nodeId);
-						if (entry) {
-							entry.status = ProvisioningEntryStatus.Inactive;
-							this.provisionSmartStartNode(entry);
-						}
-						break;
-					}
-				}
-
-				this._exclusionOptions = undefined;
-
-				// notify listeners
-				this.emit(
-					"node removed",
-					this._nodePendingExclusion,
-					RemoveNodeReason.Excluded,
-				);
-				// and forget the node
-				this._nodes.delete(nodeId);
-				this._nodePendingExclusion = undefined;
-
-				this.setInclusionState(InclusionState.Idle);
-				return true; // Don't invoke any more handlers
-			}
-		}
-		// not sure what to do with this message
-		return false;
-	}
-
 	private _rebuildRoutesProgress = new Map<number, RebuildRoutesStatus>();
+	/**
+	 * If routes are currently being rebuilt for the entire network, this returns the current progress.
+	 * The information is the same as in the `"rebuild routes progress"` event.
+	 */
+	public get rebuildRoutesProgress():
+		| ReadonlyMap<
+			number,
+			RebuildRoutesStatus
+		>
+		| undefined
+	{
+		if (!this.isRebuildingRoutes) return undefined;
+		return new Map(this._rebuildRoutesProgress);
+	}
 
 	/**
 	 * Starts the process of rebuilding routes for all alive nodes in the network,
@@ -3852,10 +4872,13 @@ supported CCs: ${
 	 */
 	public beginRebuildingRoutes(options: RebuildRoutesOptions = {}): boolean {
 		// Don't start the process twice
-		if (this._isRebuildingRoutes) return false;
-		this._isRebuildingRoutes = true;
+		const existingTask = this.driver.scheduler.findTask(
+			(t) => t.tag?.id === "rebuild-routes",
+		);
+		if (existingTask) return false;
 
 		options.includeSleeping ??= true;
+		options.deletePriorityReturnRoutes ??= false;
 
 		this.driver.controllerLog.print(
 			`rebuilding routes${
@@ -3866,7 +4889,11 @@ supported CCs: ${
 		// Reset the progress for all nodes
 		this._rebuildRoutesProgress.clear();
 		for (const [id, node] of this._nodes) {
+			// Ignore the controller node
 			if (id === this._ownNodeId) continue;
+			// Ignore LR nodes, they do not route
+			if (isLongRangeNodeId(id)) continue;
+
 			if (
 				// The node is known to be dead
 				node.status === NodeStatus.Dead
@@ -3882,6 +4909,21 @@ supported CCs: ${
 				);
 				this._rebuildRoutesProgress.set(id, "skipped");
 			} else if (!options.includeSleeping && node.canSleep) {
+				this.driver.controllerLog.logNode(
+					id,
+					`Skipping route rebuild because the node is sleeping.`,
+				);
+				this._rebuildRoutesProgress.set(id, "skipped");
+			} else if (
+				!options.deletePriorityReturnRoutes
+				&& (this.getPrioritySUCReturnRouteCached(id)
+					|| Object.keys(this.getPriorityReturnRoutesCached(id))
+							.length > 0)
+			) {
+				this.driver.controllerLog.logNode(
+					id,
+					`Skipping route rebuild because the node has priority return routes.`,
+				);
 				this._rebuildRoutesProgress.set(id, "skipped");
 			} else {
 				this._rebuildRoutesProgress.set(id, "pending");
@@ -3889,9 +4931,7 @@ supported CCs: ${
 		}
 
 		// Rebuild routes in the background
-		void this.rebuildRoutes(options).catch(() => {
-			/* ignore errors */
-		});
+		void this.rebuildRoutesInternal(options).catch(noop);
 
 		// And update the progress once at the start
 		this.emit(
@@ -3902,7 +4942,17 @@ supported CCs: ${
 		return true;
 	}
 
-	private async rebuildRoutes(options: RebuildRoutesOptions): Promise<void> {
+	private rebuildRoutesInternal(
+		options: RebuildRoutesOptions,
+	): Promise<void> {
+		return this.driver.scheduler.queueTask(
+			this.getRebuildRoutesTask(options),
+		);
+	}
+
+	private getRebuildRoutesTask(
+		options: RebuildRoutesOptions,
+	): TaskBuilder<void> {
 		const pendingNodes = new Set(
 			[...this._rebuildRoutesProgress]
 				.filter(([, status]) => status === "pending")
@@ -3913,6 +4963,9 @@ supported CCs: ${
 		const todoSleeping: number[] = [];
 
 		const addTodo = (nodeId: number) => {
+			// Z-Wave Long Range does not route
+			if (isLongRangeNodeId(nodeId)) return;
+
 			if (pendingNodes.has(nodeId)) {
 				pendingNodes.delete(nodeId);
 				const node = this.nodes.getOrThrow(nodeId);
@@ -3934,95 +4987,158 @@ supported CCs: ${
 			}
 		};
 
-		// We work our way outwards from the controller and start with non-sleeping nodes, one by one
-		try {
-			const neighbors = await this.getNodeNeighbors(this._ownNodeId!);
-			neighbors.forEach((id) => addTodo(id));
-		} catch {
-			// ignore
-		}
+		const self = this;
 
-		const doRebuildRoutes = async (nodeId: number) => {
-			// await the process for each node and convert errors to a non-successful result
-			const result = await this.rebuildNodeRoutesInternal(nodeId).catch(
-				() => false,
-			);
-			if (!this._isRebuildingRoutes) return;
+		return {
+			priority: TaskPriority.Lower,
+			tag: { id: "rebuild-routes" },
+			task: async function* rebuildRoutesTask() {
+				// We work our way outwards from the controller and start with non-sleeping nodes, one by one
+				try {
+					const neighbors = await self.getNodeNeighbors(
+						self._ownNodeId!,
+					);
+					neighbors.forEach((id) => addTodo(id));
+				} catch {
+					// ignore
+				}
 
-			// Track the success in a map
-			this._rebuildRoutesProgress.set(nodeId, result ? "done" : "failed");
-			// Notify listeners about the progress
-			this.emit(
-				"rebuild routes progress",
-				new Map(this._rebuildRoutesProgress),
-			);
+				yield; // Give the task scheduler time to do something else
 
-			// Figure out which nodes to do next
-			try {
-				const neighbors = await this.getNodeNeighbors(nodeId);
-				neighbors.forEach((id) => addTodo(id));
-			} catch {
-				// ignore
-			}
+				async function* doRebuildRoutes(nodeId: number) {
+					// Await the process for each node and convert errors to a non-successful result
+					let result: boolean;
+					try {
+						const node = self.nodes.getOrThrow(nodeId);
+						result = yield* waitFor(
+							self.getRebuildNodeRoutesTask(node),
+						);
+					} catch {
+						result = false;
+					}
+
+					// Track the success in a map
+					self._rebuildRoutesProgress.set(
+						nodeId,
+						result ? "done" : "failed",
+					);
+					// Notify listeners about the progress
+					self.emit(
+						"rebuild routes progress",
+						new Map(self._rebuildRoutesProgress),
+					);
+
+					yield; // Give the task scheduler time to do something else
+
+					// Figure out which nodes to do next
+					try {
+						const neighbors = await self.getNodeNeighbors(nodeId);
+						neighbors.forEach((id) => addTodo(id));
+					} catch {
+						// ignore
+					}
+
+					yield; // Give the task scheduler time to do something else
+				}
+
+				// First try to rebuild routes for as many nodes as possible one by one
+				while (todoListening.length > 0) {
+					const nodeId = todoListening.shift()!;
+					yield* doRebuildRoutes(nodeId);
+				}
+
+				// We might end up with a few unconnected listening nodes, try to rebuild routes for them too
+				pendingNodes.forEach((nodeId) => addTodo(nodeId));
+				while (todoListening.length > 0) {
+					const nodeId = todoListening.shift()!;
+					yield* doRebuildRoutes(nodeId);
+				}
+
+				if (options.includeSleeping) {
+					// Now do all sleeping nodes at once
+					self.driver.controllerLog.print(
+						"Rebuilding routes for sleeping nodes when they wake up",
+					);
+
+					const sleepingNodes = todoSleeping.map((nodeId) =>
+						self.nodes.get(nodeId)
+					).filter((node) => node != undefined);
+
+					const wakeupPromises = new Map(
+						sleepingNodes.map((node) =>
+							[
+								node.id,
+								node.waitForWakeup().then(() => node),
+							] as const
+						),
+					);
+
+					// As long as there are sleeping nodes that haven't had their routes rebuilt yet,
+					// wait for any of them to wake up
+					while (wakeupPromises.size > 0) {
+						const wakeUpPromise = Promise.race(
+							wakeupPromises.values(),
+						);
+						const wokenUpNode = yield* waitFor(wakeUpPromise);
+						if (wokenUpNode.status === NodeStatus.Asleep) {
+							// The node has gone to sleep again since the promise was resolved. Wait again
+							wakeupPromises.set(
+								wokenUpNode.id,
+								wokenUpNode.waitForWakeup().then(() =>
+									wokenUpNode
+								),
+							);
+							continue;
+						}
+						// Once the node has woken up, remove it from the list and rebuild its routes
+						wakeupPromises.delete(wokenUpNode.id);
+						yield* doRebuildRoutes(wokenUpNode.id);
+					}
+				}
+
+				self.driver.controllerLog.print(
+					"rebuilding routes completed",
+				);
+
+				self.emit(
+					"rebuild routes done",
+					new Map(self._rebuildRoutesProgress),
+				);
+
+				// We're done!
+				self._rebuildRoutesProgress.clear();
+			},
 		};
-
-		// First try to rebuild routes for as many nodes as possible one by one
-		while (todoListening.length > 0) {
-			const nodeId = todoListening.shift()!;
-			await doRebuildRoutes(nodeId);
-			if (!this._isRebuildingRoutes) return;
-		}
-
-		// We might end up with a few unconnected listening nodes, try to rebuild routes for them too
-		pendingNodes.forEach((nodeId) => addTodo(nodeId));
-		while (todoListening.length > 0) {
-			const nodeId = todoListening.shift()!;
-			await doRebuildRoutes(nodeId);
-			if (!this._isRebuildingRoutes) return;
-		}
-
-		if (options.includeSleeping) {
-			// Now do all sleeping nodes at once
-			this.driver.controllerLog.print(
-				"Rebuilding routes for sleeping nodes when they wake up",
-			);
-
-			const tasks = todoSleeping.map((nodeId) => doRebuildRoutes(nodeId));
-			await Promise.all(tasks);
-		}
-
-		// Only emit the done event when the process wasn't stopped in the meantime
-		if (this._isRebuildingRoutes) {
-			this.driver.controllerLog.print("rebuilding routes completed");
-
-			this.emit(
-				"rebuild routes done",
-				new Map(this._rebuildRoutesProgress),
-			);
-		} else {
-			this.driver.controllerLog.print("rebuilding routes aborted");
-		}
-		// We're done!
-		this._isRebuildingRoutes = false;
 	}
 
 	/**
 	 * Stops the route rebuilding process. Resolves false if the process was not active, true otherwise.
 	 */
 	public stopRebuildingRoutes(): boolean {
+		const hasTasks = !!this.driver.scheduler.findTask(isRebuildRoutesTask);
+
 		// don't stop it twice
-		if (!this._isRebuildingRoutes) return false;
-		this._isRebuildingRoutes = false;
+		if (!hasTasks) return false;
 
 		this.driver.controllerLog.print(`stopping route rebuilding process...`);
 
+		// Stop all tasks that are part of the route rebuilding process
+		// FIXME: This should be an async function that waits for the task removal
+		void this.driver.scheduler.removeTasks(isRebuildRoutesTask).then(() => {
+			this.driver.controllerLog.print(
+				"rebuilding routes aborted",
+			);
+		});
+
 		// Cancel all transactions that were created by the route rebuilding process
-		this.driver.rejectTransactions(
+		void this.driver.rejectTransactions(
 			(t) =>
 				t.message instanceof RequestNodeNeighborUpdateRequest
 				|| t.message instanceof DeleteReturnRouteRequest
 				|| t.message instanceof AssignReturnRouteRequest,
 		);
+
+		this._rebuildRoutesProgress.clear();
 
 		return true;
 	}
@@ -4044,16 +5160,13 @@ supported CCs: ${
 		}
 
 		const node = this.nodes.getOrThrow(nodeId);
-
-		// Don't start the process twice
-		if (this._isRebuildingRoutes) {
-			this.driver.controllerLog.logNode(
-				nodeId,
-				`Cannot rebuild routes because another rebuilding process is in progress.`,
+		// Z-Wave Long Range does not route
+		if (node.protocol == Protocols.ZWaveLongRange) {
+			throw new ZWaveError(
+				`Cannot rebuild routes for nodes using Z-Wave Long Range!`,
+				ZWaveErrorCodes.Argument_Invalid,
 			);
-			return false;
 		}
-		this._isRebuildingRoutes = true;
 
 		// Figure out if nodes are responsive before attempting to rebuild routes
 		if (
@@ -4064,7 +5177,7 @@ supported CCs: ${
 			|| (node.status === NodeStatus.Asleep
 				&& node.interviewStage === InterviewStage.ProtocolInfo)
 		) {
-			if (!(await node.ping())) {
+			if (!(await node.ping(true))) {
 				this.driver.controllerLog.logNode(
 					nodeId,
 					`Cannot rebuild routes because the node is not responding.`,
@@ -4073,166 +5186,222 @@ supported CCs: ${
 			}
 		}
 
-		try {
-			return await this.rebuildNodeRoutesInternal(nodeId);
-		} finally {
-			this._isRebuildingRoutes = false;
-		}
+		return this.rebuildNodeRoutesInternal(nodeId);
 	}
 
-	private async rebuildNodeRoutesInternal(nodeId: number): Promise<boolean> {
+	private rebuildNodeRoutesInternal(
+		nodeId: number,
+	): Promise<boolean> {
 		const node = this.nodes.getOrThrow(nodeId);
+		const task = this.getRebuildNodeRoutesTask(node);
+		if (task instanceof Promise) return task;
 
-		// Keep battery powered nodes awake during the process
-		// and make sure that the flag gets reset at the end
-		const keepAwake = node.keepAwake;
-		try {
-			node.keepAwake = true;
+		return this.driver.scheduler.queueTask(task);
+	}
 
-			this.driver.controllerLog.logNode(nodeId, {
-				message: `Rebuilding routes...`,
-				direction: "none",
-			});
+	private getRebuildNodeRoutesTask(
+		node: ZWaveNode,
+	): Promise<boolean> | TaskBuilder<boolean> {
+		// This task should only run once at a time
+		const existingTask = this.driver.scheduler.findTask<boolean>((t) =>
+			t.tag?.id === "rebuild-node-routes" && t.tag.nodeId === node.id
+		);
+		if (existingTask) return existingTask;
 
-			// The process consists of four steps, each step is tried up to 5 times before i is considered failed
-			const maxAttempts = 5;
+		const self = this;
+		let keepAwake: boolean;
 
-			// 1. command the node to refresh its neighbor list
-			for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-				// If the process was stopped in the meantime, cancel
-				if (!this._isRebuildingRoutes) return false;
+		return {
+			// This task is executed by users and by the network-wide route rebuilding process.
+			priority: TaskPriority.Lower,
+			tag: { id: "rebuild-node-routes", nodeId: node.id },
+			task: async function* rebuildNodeRoutesTask() {
+				// Keep battery powered nodes awake during the process
+				keepAwake = node.keepAwake;
+				node.keepAwake = true;
 
-				this.driver.controllerLog.logNode(nodeId, {
-					message: `refreshing neighbor list (attempt ${attempt})...`,
-					direction: "outbound",
+				if (
+					node.canSleep && node.supportsCC(CommandClasses["Wake Up"])
+				) {
+					yield* waitFor(node.waitForWakeup());
+				}
+
+				self.driver.controllerLog.logNode(node.id, {
+					message: `Rebuilding routes...`,
+					direction: "none",
 				});
 
-				try {
-					const result = await this.discoverNodeNeighbors(nodeId);
-					if (result) {
-						this.driver.controllerLog.logNode(nodeId, {
-							message: "neighbor list refreshed...",
-							direction: "inbound",
-						});
-						// this step was successful, continue with the next
-						break;
-					} else {
-						this.driver.controllerLog.logNode(nodeId, {
-							message: "refreshing neighbor list failed...",
-							direction: "inbound",
-							level: "warn",
-						});
-					}
-				} catch (e) {
-					this.driver.controllerLog.logNode(
-						nodeId,
-						`refreshing neighbor list failed: ${
-							getErrorMessage(
-								e,
-							)
-						}`,
-						"warn",
-					);
-				}
-				if (attempt === maxAttempts) {
-					this.driver.controllerLog.logNode(nodeId, {
-						message:
-							`rebuilding routes failed: could not update the neighbor list after ${maxAttempts} attempts`,
-						level: "warn",
-						direction: "none",
-					});
-					return false;
-				}
-			}
+				// The process consists of four steps, each step is tried up to 5 times before it is considered failed
+				const maxAttempts = 5;
 
-			// 2. re-create the SUC return route, just in case
-			node.hasSUCReturnRoute ||= await this.assignSUCReturnRoutes(nodeId);
-
-			// 3. delete all return routes to get rid of potential priority return routes
-			for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-				this.driver.controllerLog.logNode(nodeId, {
-					message: `deleting return routes (attempt ${attempt})...`,
-					direction: "outbound",
-				});
-
-				if (await this.deleteReturnRoutes(nodeId)) {
-					break;
-				}
-
-				if (attempt === maxAttempts) {
-					this.driver.controllerLog.logNode(nodeId, {
-						message:
-							`rebuilding routes failed: failed to delete return routes after ${maxAttempts} attempts`,
-						level: "warn",
-						direction: "none",
-					});
-					return false;
-				}
-			}
-
-			// 4. Assign return routes to all association destinations.
-			let associatedNodes: number[] = [];
-			try {
-				associatedNodes = distinct(
-					flatMap<number, AssociationAddress[]>(
-						[...(this.getAssociations({ nodeId }).values() as any)],
-						(assocs: AssociationAddress[]) =>
-							assocs.map((a) => a.nodeId),
-					),
-				).sort();
-			} catch {
-				/* ignore */
-			}
-			// One of those should probably be the controller. Not sure if the SUC return route is enough.
-			if (!associatedNodes.includes(this._ownNodeId!)) {
-				associatedNodes.unshift(this._ownNodeId!);
-			}
-			this.driver.controllerLog.logNode(nodeId, {
-				message: `assigning return routes to the following nodes:
-${associatedNodes.join(", ")}`,
-				direction: "outbound",
-			});
-			for (const destinationNodeId of associatedNodes) {
+				// 1. command the node to refresh its neighbor list
 				for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-					this.driver.controllerLog.logNode(nodeId, {
+					yield; // Give the task scheduler time to do something else
+
+					self.driver.controllerLog.logNode(node.id, {
 						message:
-							`assigning return route to node ${destinationNodeId} (attempt ${attempt})...`,
+							`refreshing neighbor list (attempt ${attempt})...`,
 						direction: "outbound",
 					});
 
-					if (
-						await this.assignReturnRoutes(nodeId, destinationNodeId)
-					) {
-						// this step was successful, continue with the next
-						break;
+					try {
+						const result = await self.discoverNodeNeighbors(
+							node.id,
+						);
+						if (result) {
+							self.driver.controllerLog.logNode(node.id, {
+								message: "neighbor list refreshed...",
+								direction: "inbound",
+							});
+							// this step was successful, continue with the next
+							break;
+						} else {
+							self.driver.controllerLog.logNode(node.id, {
+								message: "refreshing neighbor list failed...",
+								direction: "inbound",
+								level: "warn",
+							});
+						}
+					} catch (e) {
+						self.driver.controllerLog.logNode(
+							node.id,
+							`refreshing neighbor list failed: ${
+								getErrorMessage(
+									e,
+								)
+							}`,
+							"warn",
+						);
 					}
-
 					if (attempt === maxAttempts) {
-						this.driver.controllerLog.logNode(nodeId, {
+						self.driver.controllerLog.logNode(node.id, {
 							message:
-								`rebuilding routes failed: failed to assign return route after ${maxAttempts} attempts`,
+								`rebuilding routes failed: could not update the neighbor list after ${maxAttempts} attempts`,
 							level: "warn",
 							direction: "none",
 						});
 						return false;
 					}
 				}
-			}
 
-			this.driver.controllerLog.logNode(nodeId, {
-				message: `rebuilt routes successfully`,
-				direction: "none",
-			});
+				yield; // Give the task scheduler time to do something else
 
-			return true;
-		} finally {
-			node.keepAwake = keepAwake;
-			if (!keepAwake) {
-				setImmediate(() => {
-					this.driver.debounceSendNodeToSleep(node);
+				// 2. re-create the SUC return route, just in case
+				node.hasSUCReturnRoute = await self.assignSUCReturnRoutes(
+					node.id,
+				);
+
+				// 3. delete all return routes to get rid of potential priority return routes
+				for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+					yield; // Give the task scheduler time to do something else
+
+					self.driver.controllerLog.logNode(node.id, {
+						message:
+							`deleting return routes (attempt ${attempt})...`,
+						direction: "outbound",
+					});
+
+					if (await self.deleteReturnRoutes(node.id)) {
+						break;
+					}
+
+					if (attempt === maxAttempts) {
+						self.driver.controllerLog.logNode(node.id, {
+							message:
+								`rebuilding routes failed: failed to delete return routes after ${maxAttempts} attempts`,
+							level: "warn",
+							direction: "none",
+						});
+						return false;
+					}
+				}
+
+				// 4. Assign return routes to all association destinations...
+				let associatedNodes: number[] = [];
+				try {
+					associatedNodes = distinct(
+						[
+							...(self.getAssociations({ nodeId: node.id })
+								.values() as any),
+						].flatMap((assocs: AssociationAddress[]) =>
+							assocs.map((a) => a.nodeId)
+						),
+					)
+						// ...except the controller itself, which was handled by step 2
+						.filter((id) => id !== self._ownNodeId!)
+						// ...and the node itself
+						.filter((id) => id !== node.id)
+						// Filter out invalid node IDs (must be in range 1-232)
+						.filter((id) => id >= 1 && id <= MAX_NODES)
+						// Filter out non-existing nodes
+						.filter((id) => self.nodes.has(id))
+						.toSorted((a, b) => a - b);
+				} catch {
+					// ignore
+				}
+
+				if (associatedNodes.length > 0) {
+					self.driver.controllerLog.logNode(node.id, {
+						message:
+							`assigning return routes to the following nodes:
+	${associatedNodes.join(", ")}`,
+						direction: "outbound",
+					});
+					for (const destinationNodeId of associatedNodes) {
+						for (
+							let attempt = 1;
+							attempt <= maxAttempts;
+							attempt++
+						) {
+							yield; // Give the task scheduler time to do something else
+
+							self.driver.controllerLog.logNode(node.id, {
+								message:
+									`assigning return route to node ${destinationNodeId} (attempt ${attempt})...`,
+								direction: "outbound",
+							});
+
+							if (
+								await self.assignReturnRoutes(
+									node.id,
+									destinationNodeId,
+								)
+							) {
+								// this step was successful, continue with the next
+								break;
+							}
+
+							if (attempt === maxAttempts) {
+								self.driver.controllerLog.logNode(node.id, {
+									message:
+										`failed to assign return route to node ${destinationNodeId} after ${maxAttempts} attempts, continuing with other targets...`,
+									level: "warn",
+									direction: "none",
+								});
+								// Don't fail the entire process, just continue with the next target
+							}
+						}
+					}
+				}
+
+				self.driver.controllerLog.logNode(node.id, {
+					message: `rebuilt routes successfully`,
+					direction: "none",
 				});
-			}
-		}
+
+				return true;
+			},
+			cleanup: () => {
+				// Make sure that the keepAwake flag gets reset at the end
+				node.keepAwake = keepAwake;
+				if (!keepAwake) {
+					setImmediate(() => {
+						this.driver.debounceSendNodeToSleep(node);
+					});
+				}
+				return Promise.resolve();
+			},
+		};
 	}
 
 	/** Configures the given Node to be SUC/SIS or not */
@@ -4244,7 +5413,8 @@ ${associatedNodes.join(", ")}`,
 		const result = await this.driver.sendMessage<
 			Message & SuccessIndicator
 		>(
-			new SetSUCNodeIdRequest(this.driver, {
+			new SetSUCNodeIdRequest({
+				ownNodeId: this.ownNodeId!,
 				sucNodeId: nodeId,
 				enableSUC,
 				enableSIS,
@@ -4280,6 +5450,15 @@ ${associatedNodes.join(", ")}`,
 	 * This will assign up to 4 routes, depending on the network topology (that the controller knows about).
 	 */
 	public async assignSUCReturnRoutes(nodeId: number): Promise<boolean> {
+		if (isLongRangeNodeId(nodeId)) {
+			this.driver.controllerLog.logNode(
+				nodeId,
+				`Cannot manage routes for nodes using Z-Wave Long Range!`,
+				"error",
+			);
+			return false;
+		}
+
 		this.driver.controllerLog.logNode(nodeId, {
 			message: `Assigning SUC return route...`,
 			direction: "outbound",
@@ -4290,13 +5469,30 @@ ${associatedNodes.join(", ")}`,
 		await this.deleteSUCReturnRoutes(nodeId);
 
 		try {
-			const result = await this.driver.sendMessage<
-				AssignSUCReturnRouteRequestTransmitReport
-			>(
-				new AssignSUCReturnRouteRequest(this.driver, {
+			// Some controllers have a bug where they incorrectly respond
+			// to an AssignSUCReturnRouteRequest with DeleteSUCReturnRoute
+			const disableCallbackFunctionTypeCheck = !!this.driver
+				.getDeviceConfig?.(this.ownNodeId!)
+				?.compat
+				?.disableCallbackFunctionTypeCheck
+				?.includes(FunctionType.AssignSUCReturnRoute);
+			const result = await this.driver.sendMessage(
+				new AssignSUCReturnRouteRequest({
 					nodeId,
+					disableCallbackFunctionTypeCheck,
 				}),
 			);
+
+			if (
+				!(result instanceof AssignSUCReturnRouteRequestTransmitReport)
+			) {
+				this.driver.controllerLog.logNode(
+					nodeId,
+					`Assigning SUC return route failed: Invalid callback received`,
+					"error",
+				);
+				return false;
+			}
 
 			const success = this.handleRouteAssignmentTransmitReport(
 				result,
@@ -4358,6 +5554,15 @@ ${associatedNodes.join(", ")}`,
 		routes: Route[],
 		priorityRoute?: Route,
 	): Promise<boolean> {
+		if (isLongRangeNodeId(nodeId)) {
+			this.driver.controllerLog.logNode(
+				nodeId,
+				`Cannot manage routes for nodes using Z-Wave Long Range!`,
+				"error",
+			);
+			return false;
+		}
+
 		this.driver.controllerLog.logNode(nodeId, {
 			message: `Assigning custom SUC return routes...`,
 			direction: "outbound",
@@ -4370,7 +5575,9 @@ ${associatedNodes.join(", ")}`,
 		const MAX_ROUTES = 4;
 
 		// Keep track of which routes have been assigned
-		const assignedRoutes = new Array(MAX_ROUTES).fill(EMPTY_ROUTE);
+		const assignedRoutes = Array
+			.from<Route>({ length: MAX_ROUTES })
+			.fill(EMPTY_ROUTE);
 
 		let priorityRouteIndex = -1;
 		// If a priority route is given, add it to the end of the routes array to mimick what the Z-Wave controller does
@@ -4386,7 +5593,7 @@ ${associatedNodes.join(", ")}`,
 			// We are always listening
 			const targetWakeup = false;
 
-			const cc = new ZWaveProtocolCCAssignSUCReturnRoute(this.driver, {
+			const cc = new ZWaveProtocolCCAssignSUCReturnRoute({
 				nodeId,
 				// Empty routes are marked with a nodeId of 0
 				destinationNodeId: isEmpty ? 0 : this.ownNodeId ?? 1,
@@ -4401,7 +5608,7 @@ ${associatedNodes.join(", ")}`,
 
 				// Remember that this route has been assigned
 				if (i !== priorityRouteIndex) assignedRoutes[i] = route;
-			} catch (e) {
+			} catch {
 				this.driver.controllerLog.logNode(nodeId, {
 					message: `Assigning custom SUC return route #${i} failed`,
 					direction: "outbound",
@@ -4414,17 +5621,14 @@ ${associatedNodes.join(", ")}`,
 
 		// If a priority route was passed, tell the node to use it
 		if (priorityRouteIndex >= 0) {
-			const cc = new ZWaveProtocolCCAssignSUCReturnRoutePriority(
-				this.driver,
-				{
-					nodeId,
-					targetNodeId: this.ownNodeId ?? 1,
-					routeNumber: priorityRouteIndex,
-				},
-			);
+			const cc = new ZWaveProtocolCCAssignSUCReturnRoutePriority({
+				nodeId,
+				targetNodeId: this.ownNodeId ?? 1,
+				routeNumber: priorityRouteIndex,
+			});
 			try {
 				await this.driver.sendZWaveProtocolCC(cc);
-			} catch (e) {
+			} catch {
 				this.driver.controllerLog.logNode(nodeId, {
 					message:
 						`Marking custom SUC return route as priority failed`,
@@ -4440,7 +5644,7 @@ ${associatedNodes.join(", ")}`,
 		// if an assignment fails.
 		while (
 			assignedRoutes.length > 0
-			&& isEmptyRoute(assignedRoutes.at(-1))
+			&& isEmptyRoute(assignedRoutes.at(-1)!)
 		) {
 			assignedRoutes.pop();
 		}
@@ -4457,19 +5661,45 @@ ${associatedNodes.join(", ")}`,
 	 * This will assign up to 4 routes, depending on the network topology (that the controller knows about).
 	 */
 	public async deleteSUCReturnRoutes(nodeId: number): Promise<boolean> {
+		if (isLongRangeNodeId(nodeId)) {
+			this.driver.controllerLog.logNode(
+				nodeId,
+				`Cannot manage routes for nodes using Z-Wave Long Range!`,
+				"error",
+			);
+			return false;
+		}
+
 		this.driver.controllerLog.logNode(nodeId, {
 			message: `Deleting SUC return route...`,
 			direction: "outbound",
 		});
 
 		try {
-			const result = await this.driver.sendMessage<
-				DeleteSUCReturnRouteRequestTransmitReport
-			>(
-				new DeleteSUCReturnRouteRequest(this.driver, {
+			// Some controllers have a bug where they incorrectly respond
+			// to an DeleteSUCReturnRouteRequest with a different function type
+			const disableCallbackFunctionTypeCheck = !!this.driver
+				.getDeviceConfig?.(this.ownNodeId!)
+				?.compat
+				?.disableCallbackFunctionTypeCheck
+				?.includes(FunctionType.DeleteSUCReturnRoute);
+			const result = await this.driver.sendMessage(
+				new DeleteSUCReturnRouteRequest({
 					nodeId,
+					disableCallbackFunctionTypeCheck,
 				}),
 			);
+
+			if (
+				!(result instanceof DeleteSUCReturnRouteRequestTransmitReport)
+			) {
+				this.driver.controllerLog.logNode(
+					nodeId,
+					`Deleting SUC return route failed: Invalid callback received`,
+					"error",
+				);
+				return false;
+			}
 
 			const success = this.handleRouteAssignmentTransmitReport(
 				result,
@@ -4534,6 +5764,22 @@ ${associatedNodes.join(", ")}`,
 		nodeId: number,
 		destinationNodeId: number,
 	): Promise<boolean> {
+		if (isLongRangeNodeId(nodeId)) {
+			this.driver.controllerLog.logNode(
+				nodeId,
+				`Cannot manage routes for nodes using Z-Wave Long Range!`,
+				"error",
+			);
+			return false;
+		} else if (isLongRangeNodeId(destinationNodeId)) {
+			this.driver.controllerLog.logNode(
+				destinationNodeId,
+				`Cannot manage routes for nodes using Z-Wave Long Range!`,
+				"error",
+			);
+			return false;
+		}
+
 		// Make sure this is not misused by passing the controller's node ID
 		if (destinationNodeId === this.ownNodeId) {
 			throw new ZWaveError(
@@ -4551,7 +5797,7 @@ ${associatedNodes.join(", ")}`,
 			const result = await this.driver.sendMessage<
 				AssignReturnRouteRequestTransmitReport
 			>(
-				new AssignReturnRouteRequest(this.driver, {
+				new AssignReturnRouteRequest({
 					nodeId,
 					destinationNodeId,
 				}),
@@ -4606,6 +5852,22 @@ ${associatedNodes.join(", ")}`,
 		routes: Route[],
 		priorityRoute?: Route,
 	): Promise<boolean> {
+		if (isLongRangeNodeId(nodeId)) {
+			this.driver.controllerLog.logNode(
+				nodeId,
+				`Cannot manage routes for nodes using Z-Wave Long Range!`,
+				"error",
+			);
+			return false;
+		} else if (isLongRangeNodeId(destinationNodeId)) {
+			this.driver.controllerLog.logNode(
+				destinationNodeId,
+				`Cannot manage routes for nodes using Z-Wave Long Range!`,
+				"error",
+			);
+			return false;
+		}
+
 		// Make sure this is not misused by passing the controller's node ID
 		if (destinationNodeId === this.ownNodeId) {
 			throw new ZWaveError(
@@ -4624,7 +5886,9 @@ ${associatedNodes.join(", ")}`,
 		const MAX_ROUTES = 4;
 
 		// Keep track of which routes have been assigned
-		const assignedRoutes = new Array(MAX_ROUTES).fill(EMPTY_ROUTE);
+		const assignedRoutes = Array
+			.from<Route>({ length: MAX_ROUTES })
+			.fill(EMPTY_ROUTE);
 
 		let priorityRouteIndex = -1;
 		// If a priority route is given, add it to the end of the routes array to mimick what the Z-Wave controller does
@@ -4641,7 +5905,7 @@ ${associatedNodes.join(", ")}`,
 				? this.nodes.get(destinationNodeId)?.isFrequentListening
 				: undefined;
 
-			const cc = new ZWaveProtocolCCAssignReturnRoute(this.driver, {
+			const cc = new ZWaveProtocolCCAssignReturnRoute({
 				nodeId,
 				// Empty routes are marked with a nodeId of 0
 				destinationNodeId: isEmpty ? 0 : destinationNodeId,
@@ -4656,7 +5920,7 @@ ${associatedNodes.join(", ")}`,
 
 				// Remember that this route has been assigned
 				if (i !== priorityRouteIndex) assignedRoutes[i] = route;
-			} catch (e) {
+			} catch {
 				this.driver.controllerLog.logNode(nodeId, {
 					message: `Assigning custom return route #${i} failed`,
 					direction: "outbound",
@@ -4669,17 +5933,14 @@ ${associatedNodes.join(", ")}`,
 
 		// If a priority route was passed, tell the node to use it
 		if (priorityRouteIndex >= 0) {
-			const cc = new ZWaveProtocolCCAssignReturnRoutePriority(
-				this.driver,
-				{
-					nodeId,
-					targetNodeId: destinationNodeId,
-					routeNumber: priorityRouteIndex,
-				},
-			);
+			const cc = new ZWaveProtocolCCAssignReturnRoutePriority({
+				nodeId,
+				targetNodeId: destinationNodeId,
+				routeNumber: priorityRouteIndex,
+			});
 			try {
 				await this.driver.sendZWaveProtocolCC(cc);
-			} catch (e) {
+			} catch {
 				this.driver.controllerLog.logNode(nodeId, {
 					message: `Marking custom return route as priority failed`,
 					direction: "outbound",
@@ -4694,7 +5955,7 @@ ${associatedNodes.join(", ")}`,
 		// if an assignment fails.
 		while (
 			assignedRoutes.length > 0
-			&& isEmptyRoute(assignedRoutes.at(-1))
+			&& isEmptyRoute(assignedRoutes.at(-1)!)
 		) {
 			assignedRoutes.pop();
 		}
@@ -4730,6 +5991,15 @@ ${associatedNodes.join(", ")}`,
 	 * other end nodes, including the priority return routes.
 	 */
 	public async deleteReturnRoutes(nodeId: number): Promise<boolean> {
+		if (isLongRangeNodeId(nodeId)) {
+			this.driver.controllerLog.logNode(
+				nodeId,
+				`Cannot manage routes for nodes using Z-Wave Long Range!`,
+				"error",
+			);
+			return false;
+		}
+
 		this.driver.controllerLog.logNode(nodeId, {
 			message: `Deleting all return routes...`,
 			direction: "outbound",
@@ -4739,7 +6009,7 @@ ${associatedNodes.join(", ")}`,
 			const result = await this.driver.sendMessage<
 				DeleteReturnRouteRequestTransmitReport
 			>(
-				new DeleteReturnRouteRequest(this.driver, {
+				new DeleteReturnRouteRequest({
 					nodeId,
 				}),
 			);
@@ -4795,7 +6065,7 @@ ${associatedNodes.join(", ")}`,
 			const result = await this.driver.sendMessage<
 				AssignReturnRouteRequestTransmitReport
 			>(
-				new AssignPriorityReturnRouteRequest(this.driver, {
+				new AssignPriorityReturnRouteRequest({
 					nodeId,
 					destinationNodeId,
 					repeaters,
@@ -4870,6 +6140,29 @@ ${associatedNodes.join(", ")}`,
 	}
 
 	/**
+	 * For the given node, returns all end node destinations and the priority routes to them.
+	 *
+	 * **Note:** This is using cached information, since there's no way to query priority routes from a node.
+	 * If another controller has assigned routes in the meantime, this information may be out of date.
+	 */
+	public getPriorityReturnRoutesCached(
+		nodeId: number,
+	): Record<number, Route> {
+		const ret: Record<number, Route> = {};
+
+		const routes = this.driver.cacheList<Route>(
+			cacheKeys.node(nodeId)._priorityReturnRouteBaseKey,
+		);
+		for (const [key, route] of Object.entries(routes)) {
+			const destination = cacheKeyUtils
+				.destinationFromPriorityReturnRouteKey(key);
+			if (destination !== undefined) ret[destination] = route;
+		}
+
+		return ret;
+	}
+
+	/**
 	 * Assigns a priority route from an end node to the SUC. This route will always be used for the first transmission attempt.
 	 * @param nodeId The ID of the end node for which to assign the route
 	 * @param repeaters The IDs of the nodes that should be used as repeaters, or an empty array for direct connection
@@ -4889,7 +6182,7 @@ ${associatedNodes.join(", ")}`,
 			const result = await this.driver.sendMessage<
 				AssignPrioritySUCReturnRouteRequestTransmitReport
 			>(
-				new AssignPrioritySUCReturnRouteRequest(this.driver, {
+				new AssignPrioritySUCReturnRouteRequest({
 					nodeId,
 					repeaters,
 					routeSpeed,
@@ -4994,7 +6287,7 @@ ${associatedNodes.join(", ")}`,
 			const result = await this.driver.sendMessage<
 				Message & SuccessIndicator
 			>(
-				new SetPriorityRouteRequest(this.driver, {
+				new SetPriorityRouteRequest({
 					destinationNodeId,
 					repeaters,
 					routeSpeed,
@@ -5031,7 +6324,7 @@ ${associatedNodes.join(", ")}`,
 			const result = await this.driver.sendMessage<
 				Message & SuccessIndicator
 			>(
-				new SetPriorityRouteRequest(this.driver, {
+				new SetPriorityRouteRequest({
 					destinationNodeId,
 					// no repeaters = remove
 				}),
@@ -5073,7 +6366,7 @@ ${associatedNodes.join(", ")}`,
 			const result = await this.driver.sendMessage<
 				GetPriorityRouteResponse
 			>(
-				new GetPriorityRouteRequest(this.driver, {
+				new GetPriorityRouteRequest({
 					destinationNodeId,
 				}),
 			);
@@ -5175,15 +6468,15 @@ ${associatedNodes.join(", ")}`,
 	/**
 	 * Checks if a given association is allowed.
 	 */
-	public isAssociationAllowed(
+	public checkAssociation(
 		source: AssociationAddress,
 		group: number,
 		destination: AssociationAddress,
-	): boolean {
+	): AssociationCheckResult {
 		const node = this.nodes.getOrThrow(source.nodeId);
 		const endpoint = node.getEndpointOrThrow(source.endpoint ?? 0);
 
-		return ccUtils.isAssociationAllowed(
+		return ccUtils.checkAssociation(
 			this.driver,
 			endpoint,
 			group,
@@ -5192,12 +6485,34 @@ ${associatedNodes.join(", ")}`,
 	}
 
 	/**
-	 * Adds associations to a node or endpoint
+	 * Adds associations to a node or endpoint.
+	 *
+	 * **Note:** This method will throw if:
+	 * * the source node, endpoint or association group does not exist,
+	 * * the source node is a ZWLR node and the destination is not the SIS
+	 * * the destination node is a ZWLR node
+	 * * the association is not allowed for other reasons (unless `force` is set). In this case, the error's
+	 * `context` property will contain an array with all forbidden destinations, each with an added `checkResult` property
+	 * which contains the reason why the association is forbidden:
+	 *     ```ts
+	 *     {
+	 *         checkResult: AssociationCheckResult;
+	 *         nodeId: number;
+	 *         endpoint?: number | undefined;
+	 *     }[]
+	 *     ```
 	 */
 	public async addAssociations(
 		source: AssociationAddress,
 		group: number,
 		destinations: AssociationAddress[],
+		options?: {
+			/**
+			 * Whether to force creating associations even if they are not allowed.
+			 * **Note:** Invalid associations will most likely not work
+			 */
+			force?: boolean;
+		},
 	): Promise<void> {
 		const node = this.nodes.getOrThrow(source.nodeId);
 		const endpoint = node.getEndpointOrThrow(source.endpoint ?? 0);
@@ -5207,7 +6522,10 @@ ${associatedNodes.join(", ")}`,
 			endpoint,
 			group,
 			destinations,
+			options,
 		);
+
+		if (isLongRangeNodeId(source.nodeId)) return;
 
 		// Nodes need a return route to be able to send commands to other nodes
 		const destinationNodeIDs = distinct(
@@ -5215,7 +6533,11 @@ ${associatedNodes.join(", ")}`,
 			// Except to the controller itself - this route is already known
 		).filter((id) => id !== this.ownNodeId);
 		for (const id of destinationNodeIDs) {
-			await this.assignReturnRoutes(source.nodeId, id);
+			if (id === this._ownNodeId) {
+				await this.assignSUCReturnRoutes(source.nodeId);
+			} else {
+				await this.assignReturnRoutes(source.nodeId, id);
+			}
 		}
 	}
 
@@ -5304,7 +6626,7 @@ ${associatedNodes.join(", ")}`,
 	 */
 	public async isFailedNode(nodeId: number): Promise<boolean> {
 		const result = await this.driver.sendMessage<IsFailedNodeResponse>(
-			new IsFailedNodeRequest(this.driver, { failedNodeId: nodeId }),
+			new IsFailedNodeRequest({ failedNodeId: nodeId }),
 		);
 		return result.result;
 	}
@@ -5326,96 +6648,152 @@ ${associatedNodes.join(", ")}`,
 		reason: RemoveNodeReason,
 	): Promise<void> {
 		const node = this.nodes.getOrThrow(nodeId);
+		const task = this.getRemoveFailedNodeTask(node, reason);
+		if (task instanceof Promise) return task;
 
-		// It is possible that this method is called while the node is still in the process of resetting or leaving the network
-		// Therefore, we ping multiple times in case of success and wait a bit in between
-		let didFail = false;
-		const MAX_ATTEMPTS = 3;
-		for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-			if (await node.ping()) {
-				if (attempt < MAX_ATTEMPTS) await wait(2000);
-				continue;
-			}
-
-			didFail = true;
-			break;
-		}
-		if (!didFail) {
-			throw new ZWaveError(
-				`The node removal process could not be started because the node responded to a ping.`,
-				ZWaveErrorCodes.RemoveFailedNode_Failed,
-			);
+		// By default, the task cannot happen during an inclusion. By deleting
+		// the concurrency group, we allow it to run anyways.
+		if (reason === RemoveNodeReason.SmartStartFailed) {
+			delete task.group;
 		}
 
-		const result = await this.driver.sendMessage<
-			RemoveFailedNodeRequestStatusReport | RemoveFailedNodeResponse
-		>(new RemoveFailedNodeRequest(this.driver, { failedNodeId: nodeId }));
+		return this.driver.scheduler.queueTask(task);
+	}
 
-		if (result instanceof RemoveFailedNodeResponse) {
-			// This implicates that the process was unsuccessful.
-			let message =
-				`The node removal process could not be started due to the following reasons:`;
-			if (
-				!!(
-					result.removeStatus
-					& RemoveFailedNodeStartFlags.NotPrimaryController
-				)
-			) {
-				message += "\n· This controller is not the primary controller";
-			}
-			if (
-				!!(
-					result.removeStatus
-					& RemoveFailedNodeStartFlags.NodeNotFound
-				)
-			) {
-				message +=
-					`\n· Node ${nodeId} is not in the list of failed nodes`;
-			}
-			if (
-				!!(
-					result.removeStatus
-					& RemoveFailedNodeStartFlags.RemoveProcessBusy
-				)
-			) {
-				message += `\n· The node removal process is currently busy`;
-			}
-			if (
-				!!(
-					result.removeStatus
-					& RemoveFailedNodeStartFlags.RemoveFailed
-				)
-			) {
-				message +=
-					`\n· The controller is busy or the node has responded`;
-			}
-			throw new ZWaveError(
-				message,
-				ZWaveErrorCodes.RemoveFailedNode_Failed,
-			);
-		} else {
-			switch (result.removeStatus) {
-				case RemoveFailedNodeStatus.NodeOK:
+	private getRemoveFailedNodeTask(
+		node: ZWaveNode,
+		reason: RemoveNodeReason,
+	): Promise<void> | TaskBuilder<void> {
+		const existingTask = this.driver.scheduler.findTask<void>((t) =>
+			t.tag?.id === "remove-failed-node" && t.tag.nodeId === node.id
+		);
+		if (existingTask) return existingTask;
+
+		const self = this;
+
+		return {
+			// The priority must be high, so it can be nested in the inclusion task when necessary
+			priority: TaskPriority.High,
+			tag: { id: "remove-failed-node", nodeId: node.id },
+			group: {
+				id: "inclusion-exclusion",
+			},
+			task: async function* removeFailedNodeTask() {
+				// Leave SmartStart listening mode so nothing interferes with the removal
+				yield* waitFor(self.pauseSmartStart());
+				self.setInclusionState(InclusionState.Busy);
+
+				// It is possible that this method is called while the node is still in the process of resetting or leaving the network
+				// Therefore, we ping multiple times in case of success and wait a bit in between
+				let didFail = false;
+				const MAX_ATTEMPTS = 3;
+				for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+					const pingResult = yield* waitFor(node.ping());
+					if (pingResult) {
+						if (attempt < MAX_ATTEMPTS) yield* waitFor(wait(2000));
+						continue;
+					}
+
+					didFail = true;
+					break;
+				}
+				if (!didFail) {
 					throw new ZWaveError(
-						`The node could not be removed because it has responded`,
-						ZWaveErrorCodes.RemoveFailedNode_NodeOK,
-					);
-				case RemoveFailedNodeStatus.NodeNotRemoved:
-					throw new ZWaveError(
-						`The removal process could not be completed`,
+						`The node removal process could not be started because the node responded to a ping.`,
 						ZWaveErrorCodes.RemoveFailedNode_Failed,
 					);
-				default:
-					// If everything went well, the status is RemoveFailedNodeStatus.NodeRemoved
+				}
 
-					// Emit the removed event so the driver and applications can react
-					this.emit("node removed", this.nodes.get(nodeId)!, reason);
-					// and forget the node
-					this._nodes.delete(nodeId);
+				const result = await self.driver.sendMessage<
+					| RemoveFailedNodeRequestStatusReport
+					| RemoveFailedNodeResponse
+				>(
+					new RemoveFailedNodeRequest({
+						failedNodeId: node.id,
+					}),
+				);
 
-					return;
-			}
-		}
+				if (result instanceof RemoveFailedNodeResponse) {
+					// This implicates that the process was unsuccessful.
+					let message =
+						`The node removal process could not be started due to the following reasons:`;
+					if (
+						!!(
+							result.removeStatus
+							& RemoveFailedNodeStartFlags.NotPrimaryController
+						)
+					) {
+						message +=
+							"\n· This controller is not the primary controller";
+					}
+					if (
+						!!(
+							result.removeStatus
+							& RemoveFailedNodeStartFlags.NodeNotFound
+						)
+					) {
+						message +=
+							`\n· Node ${node.id} is not in the list of failed nodes`;
+					}
+					if (
+						!!(
+							result.removeStatus
+							& RemoveFailedNodeStartFlags.RemoveProcessBusy
+						)
+					) {
+						message +=
+							`\n· The node removal process is currently busy`;
+					}
+					if (
+						!!(
+							result.removeStatus
+							& RemoveFailedNodeStartFlags.RemoveFailed
+						)
+					) {
+						message +=
+							`\n· The controller is busy or the node has responded`;
+					}
+					throw new ZWaveError(
+						message,
+						ZWaveErrorCodes.RemoveFailedNode_Failed,
+					);
+				} else {
+					switch (result.removeStatus) {
+						case RemoveFailedNodeStatus.NodeOK:
+							throw new ZWaveError(
+								`The node could not be removed because it has responded`,
+								ZWaveErrorCodes.RemoveFailedNode_NodeOK,
+							);
+						case RemoveFailedNodeStatus.NodeNotRemoved:
+							throw new ZWaveError(
+								`The removal process could not be completed`,
+								ZWaveErrorCodes.RemoveFailedNode_Failed,
+							);
+						default:
+							// If everything went well, the status is RemoveFailedNodeStatus.NodeRemoved
+
+							// Emit the removed event so the driver and applications can react
+							self.emit(
+								"node removed",
+								node,
+								reason,
+							);
+							// and forget the node
+							self._nodes.delete(node.id);
+
+							return;
+					}
+				}
+			},
+			cleanup: async () => {
+				// When SmartStart failed, this is called from inside the inclusion handler
+				// so we do not want to set the inclusion state back to idle. In all other
+				// cases, we do.
+				if (reason !== RemoveNodeReason.SmartStartFailed) {
+					this.setInclusionState(InclusionState.Idle);
+				}
+			},
+		};
 	}
 
 	/**
@@ -5437,39 +6815,94 @@ ${associatedNodes.join(", ")}`,
 			return false;
 		}
 
-		// Leave SmartStart listening mode so we can switch to exclusion mode
-		await this.pauseSmartStart();
+		const node = this._nodes.getOrThrow(nodeId);
 
-		this.setInclusionState(InclusionState.Busy);
+		const startedPromise = createDeferredPromise<void>();
+		void this.driver.scheduler.queueTask(this.getReplaceFailedNodeTask(
+			startedPromise,
+			node,
+			options,
+		)).catch(noop); // Errors will be exposed through events
 
-		this.driver.controllerLog.print(
+		// Wait for the inclusion to actually start, then return to the caller
+		await startedPromise;
+		return true;
+	}
+
+	/**
+	 * Returns the task to handle the complete exclusion process
+	 */
+	private getReplaceFailedNodeTask(
+		startedPromise: DeferredPromise<void>,
+		node: ZWaveNode,
+		options: ReplaceNodeOptions,
+	): TaskBuilder<void> {
+		const self = this;
+		const abortWaiting = new AbortController();
+
+		return {
+			priority: TaskPriority.Normal,
+			tag: { id: "replace-failed-node", nodeId: node.id },
+			group: { id: "inclusion-exclusion" },
+			task: async function*() {
+				yield* self.replaceFailedNodeTask(
+					startedPromise,
+					node,
+					options,
+					abortWaiting.signal,
+				);
+			},
+			async cleanup() {
+				// If this task gets dropped, abort all pending wait operations
+				abortWaiting.abort();
+			},
+		};
+	}
+
+	private async *replaceFailedNodeTask(
+		startedPromise: DeferredPromise<void>,
+		node: ZWaveNode,
+		options: ReplaceNodeOptions,
+		abortWaiting: AbortSignal,
+	): AsyncGenerator<any, void, any> {
+		const self = this;
+
+		// Leave SmartStart listening mode so we can switch to replace mode
+		yield* waitFor(self.pauseSmartStart());
+
+		self.setInclusionState(InclusionState.Busy);
+
+		self.driver.controllerLog.print(
 			`starting replace failed node process...`,
 		);
 
-		const node = this.nodes.getOrThrow(nodeId);
 		if (await node.ping()) {
-			this.setInclusionState(InclusionState.Idle);
-			throw new ZWaveError(
-				`The node replace process could not be started because the node responded to a ping.`,
-				ZWaveErrorCodes.ReplaceFailedNode_Failed,
+			self.setInclusionState(InclusionState.Idle);
+			startedPromise.reject(
+				new ZWaveError(
+					`The node replace process could not be started because the node responded to a ping.`,
+					ZWaveErrorCodes.ReplaceFailedNode_Failed,
+				),
 			);
+			return;
 		}
 
-		this._inclusionOptions = options;
-
-		const result = await this.driver.sendMessage<ReplaceFailedNodeResponse>(
-			new ReplaceFailedNodeRequest(this.driver, {
-				failedNodeId: nodeId,
-			}),
+		// Kick off the replace process
+		const startResult = yield* waitFor(
+			self.driver.sendMessage<ReplaceFailedNodeResponse>(
+				new ReplaceFailedNodeRequest({
+					failedNodeId: node.id,
+				}),
+			),
 		);
 
-		if (!result.isOK()) {
+		if (!startResult.isOK()) {
 			// This implicates that the process was unsuccessful.
 			let message =
 				`The node replace process could not be started due to the following reasons:`;
 			if (
 				!!(
-					result.replaceStatus
+					startResult.replaceStatus
 					& ReplaceFailedNodeStartFlags.NotPrimaryController
 				)
 			) {
@@ -5477,16 +6910,16 @@ ${associatedNodes.join(", ")}`,
 			}
 			if (
 				!!(
-					result.replaceStatus
+					startResult.replaceStatus
 					& ReplaceFailedNodeStartFlags.NodeNotFound
 				)
 			) {
 				message +=
-					`\n· Node ${nodeId} is not in the list of failed nodes`;
+					`\n· Node ${node.id} is not in the list of failed nodes`;
 			}
 			if (
 				!!(
-					result.replaceStatus
+					startResult.replaceStatus
 					& ReplaceFailedNodeStartFlags.ReplaceProcessBusy
 				)
 			) {
@@ -5494,29 +6927,239 @@ ${associatedNodes.join(", ")}`,
 			}
 			if (
 				!!(
-					result.replaceStatus
+					startResult.replaceStatus
 					& ReplaceFailedNodeStartFlags.ReplaceFailed
 				)
 			) {
 				message +=
 					`\n· The controller is busy or the node has responded`;
 			}
-			this.setInclusionState(InclusionState.Idle);
-			throw new ZWaveError(
-				message,
-				ZWaveErrorCodes.ReplaceFailedNode_Failed,
+
+			self.setInclusionState(InclusionState.Idle);
+
+			startedPromise.reject(
+				new ZWaveError(
+					message,
+					ZWaveErrorCodes.ReplaceFailedNode_Failed,
+				),
 			);
-		} else {
-			// Remember which node we're trying to replace
-			this._nodePendingReplace = this.nodes.get(nodeId);
-			this._replaceFailedPromise = createDeferredPromise();
-			return this._replaceFailedPromise;
+			return;
 		}
+
+		// Starting was successful, now handle the actual replacement
+
+		/** Waits for the next ReplaceFailedNode status report and aborts if the status indicates failure */
+		async function* awaitStatusReport() {
+			const msg = yield* waitFor(
+				self.driver.waitForMessage(
+					(msg) =>
+						msg
+							instanceof ReplaceFailedNodeRequestStatusReport,
+					undefined, // Wait indefinitely
+					undefined,
+					abortWaiting,
+				),
+			);
+
+			if (msg.replaceStatus === ReplaceFailedNodeStatus.NodeOK) {
+				startedPromise.reject(
+					new ZWaveError(
+						`The node could not be replaced because it has responded`,
+						ZWaveErrorCodes.ReplaceFailedNode_NodeOK,
+					),
+				);
+				self.setInclusionState(InclusionState.Idle);
+				self.emit("inclusion failed");
+				return;
+			}
+
+			if (
+				msg.replaceStatus
+					=== ReplaceFailedNodeStatus.FailedNodeReplaceFailed
+			) {
+				startedPromise.reject(
+					new ZWaveError(
+						`The failed node has not been replaced`,
+						ZWaveErrorCodes.ReplaceFailedNode_Failed,
+					),
+				);
+				self.setInclusionState(InclusionState.Idle);
+				self.emit("inclusion failed");
+				return;
+			}
+
+			// Unless the status indicates failure, return the report
+			return msg;
+		}
+
+		// Step 1: Wait for FailedNodeReplace
+		{
+			const msg = yield* awaitStatusReport();
+			if (!msg) return; // Failed
+
+			if (
+				msg.replaceStatus !== ReplaceFailedNodeStatus.FailedNodeReplace
+			) {
+				// Unexpected status, abort
+				return;
+			}
+
+			self.driver.controllerLog.print(
+				`The failed node is ready to be replaced, inclusion started...`,
+			);
+			self.emit("inclusion started", options.strategy);
+			self.setInclusionState(InclusionState.Including);
+			startedPromise.resolve();
+		}
+
+		// Step 2: Inclusion is being handled by the protocol, wait for it
+		// to be done
+		{
+			const msg = yield* awaitStatusReport();
+			if (!msg) return; // Failed
+
+			if (
+				msg.replaceStatus
+					!== ReplaceFailedNodeStatus.FailedNodeReplaceDone
+			) {
+				// Unexpected status, abort
+				return;
+			}
+		}
+
+		self.driver.controllerLog.print(`The failed node was replaced`);
+		self.emit("inclusion stopped");
+
+		this.emit(
+			"node removed",
+			node,
+			RemoveNodeReason.Replaced,
+		);
+		this._nodes.delete(node.id);
+
+		// We're technically done with the replacing but should not include
+		// anything else until the node has been bootstrapped
+		this.setInclusionState(InclusionState.Busy);
+
+		// Create a fresh node instance and forget the old one
+		const newNode = new ZWaveNode(
+			node.id,
+			this.driver,
+			undefined,
+			undefined,
+			undefined,
+			// Create an empty value DB and specify that it contains no values
+			// to avoid indexing the existing values
+			this.createValueDBForNode(
+				node.id,
+				new Set(),
+			),
+		);
+		this._nodes.set(newNode.id, newNode);
+
+		this.emit("node found", {
+			id: newNode.id,
+		});
+
+		// We're communicating with the device, so assume it is alive
+		// If it is actually a sleeping device, it will be marked as such later
+		newNode.markAsAlive();
+
+		if (newNode.protocol == Protocols.ZWave) {
+			// Assign SUC return route to make sure the node knows where to get its routes from
+			newNode.hasSUCReturnRoute = await this
+				.assignSUCReturnRoutes(newNode.id);
+		}
+
+		// Try perform the security bootstrap process. When replacing a node, we don't know any supported CCs
+		// yet, so we need to trust the chosen inclusion strategy.
+		const strategy = options.strategy;
+		let bootstrapFailure: SecurityBootstrapFailure | undefined;
+		if (strategy === InclusionStrategy.Security_S2) {
+			bootstrapFailure = await this.secureBootstrapS2(
+				newNode,
+				options,
+				true,
+			);
+			if (bootstrapFailure == undefined) {
+				const actualSecurityClass = newNode
+					.getHighestSecurityClass();
+				if (
+					actualSecurityClass == undefined
+					|| actualSecurityClass
+						< SecurityClass.S2_Unauthenticated
+				) {
+					bootstrapFailure = SecurityBootstrapFailure.Unknown;
+				}
+			}
+			if (bootstrapFailure != undefined) {
+				newNode.failedS2Bootstrapping = true;
+			}
+		} else if (strategy === InclusionStrategy.Security_S0) {
+			bootstrapFailure = await this.secureBootstrapS0(
+				newNode,
+				// When replacing a node, we don't receive NIF, so we have to make
+				// some assumptions, just like we do for Security S2 above.
+				// We don't know if the node is a controller, so just assume it is not.
+				false,
+				// Also we must assume that the node supports S0, because we
+				// don't know any better at this point.
+				true,
+			);
+			if (bootstrapFailure == undefined) {
+				const actualSecurityClass = newNode
+					.getHighestSecurityClass();
+				if (
+					actualSecurityClass == undefined
+					|| actualSecurityClass < SecurityClass.S0_Legacy
+				) {
+					bootstrapFailure = SecurityBootstrapFailure.Unknown;
+				}
+			}
+		} else {
+			// Remember that no security classes were granted
+			for (const secClass of securityClassOrder) {
+				newNode.securityClasses.set(secClass, false);
+			}
+		}
+
+		// We're done adding this node, notify listeners. This also kicks off the node interview
+		const inclusionResult: InclusionResult = bootstrapFailure != undefined
+			? {
+				lowSecurity: true,
+				lowSecurityReason: bootstrapFailure,
+			}
+			: { lowSecurity: false };
+
+		this.setInclusionState(InclusionState.Idle);
+		this.emit("node added", newNode, inclusionResult);
 	}
 
 	/** Configure the RF region at the Z-Wave API Module */
 	public async setRFRegion(region: RFRegion): Promise<boolean> {
-		return this.setRFRegionInternal(region, true);
+		// Setting the "default" region is not possible. Controllers are supposed to
+		// default to the EU region, so we do just that.
+		if (region === RFRegion["Default (EU)"]) region = RFRegion.Europe;
+
+		// Unless auto-upgrade to LR regions is disabled, try to find a suitable LR replacement region
+		if (this.driver.options.rf?.preferLRRegion !== false) {
+			region = this.tryGetLRCapableRegion(region);
+		}
+		const prevRegion = this.rfRegion ?? RFRegion.Unknown;
+		const result = await this.setRFRegionInternal(region, true);
+
+		// If automatic powerlevel adjustments are configured, do them now.
+		const isRegionActuallyDifferent = this.tryGetLRCapableRegion(prevRegion)
+			!== this.tryGetLRCapableRegion(region);
+		if (result && isRegionActuallyDifferent) {
+			await this.applyLegalPowerlevelLimits(
+				region,
+				this.driver.options.rf?.txPower?.powerlevel === "auto",
+				this.driver.options.rf?.maxLongRangePowerlevel === "auto",
+			);
+		}
+
+		return result;
 	}
 
 	/** Configure the RF region at the Z-Wave API Module */
@@ -5527,7 +7170,7 @@ ${associatedNodes.join(", ")}`,
 		const result = await this.driver.sendMessage<
 			| SerialAPISetup_SetRFRegionResponse
 			| SerialAPISetup_CommandUnsupportedResponse
-		>(new SerialAPISetup_SetRFRegionRequest(this.driver, { region }));
+		>(new SerialAPISetup_SetRFRegionRequest({ region }));
 		if (result instanceof SerialAPISetup_CommandUnsupportedResponse) {
 			throw new ZWaveError(
 				`Your hardware does not support setting the RF region!`,
@@ -5545,7 +7188,7 @@ ${associatedNodes.join(", ")}`,
 		const result = await this.driver.sendMessage<
 			| SerialAPISetup_GetRFRegionResponse
 			| SerialAPISetup_CommandUnsupportedResponse
-		>(new SerialAPISetup_GetRFRegionRequest(this.driver));
+		>(new SerialAPISetup_GetRFRegionRequest());
 		if (result instanceof SerialAPISetup_CommandUnsupportedResponse) {
 			throw new ZWaveError(
 				`Your hardware does not support getting the RF region!`,
@@ -5554,6 +7197,141 @@ ${associatedNodes.join(", ")}`,
 		}
 		this._rfRegion = result.region;
 		return result.region;
+	}
+
+	/**
+	 * Query the supported regions of the Z-Wave API Module
+	 *
+	 * **Note:** Applications should prefer using {@link getSupportedRFRegions} instead
+	 */
+	public async querySupportedRFRegions(): Promise<RFRegion[]> {
+		const result = await this.driver.sendMessage<
+			| SerialAPISetup_GetSupportedRegionsResponse
+			| SerialAPISetup_CommandUnsupportedResponse
+		>(new SerialAPISetup_GetSupportedRegionsRequest());
+		if (result instanceof SerialAPISetup_CommandUnsupportedResponse) {
+			throw new ZWaveError(
+				`Your hardware does not support getting the supported RF regions!`,
+				ZWaveErrorCodes.Driver_NotSupported,
+			);
+		}
+		return result.supportedRegions;
+	}
+
+	/**
+	 * Query the supported regions of the Z-Wave API Module
+	 *
+	 * **Note:** Applications should prefer reading the cached value from {@link supportedRFRegions} instead
+	 */
+	public async queryRFRegionInfo(
+		region: RFRegion,
+	): Promise<{
+		region: RFRegion;
+		supportsZWave: boolean;
+		supportsLongRange: boolean;
+		includesRegion?: RFRegion;
+	}> {
+		const result = await this.driver.sendMessage<
+			| SerialAPISetup_GetRegionInfoResponse
+			| SerialAPISetup_CommandUnsupportedResponse
+		>(new SerialAPISetup_GetRegionInfoRequest({ region }));
+		if (result instanceof SerialAPISetup_CommandUnsupportedResponse) {
+			throw new ZWaveError(
+				`Your hardware does not support getting the RF region info!`,
+				ZWaveErrorCodes.Driver_NotSupported,
+			);
+		}
+		return pick(result, [
+			"region",
+			"supportsZWave",
+			"supportsLongRange",
+			"includesRegion",
+		]);
+	}
+
+	/**
+	 * Returns the RF regions supported by this controller, or `undefined` if the information is not known yet.
+	 *
+	 * @param filterSubsets Whether to exclude regions that are subsets of other regions,
+	 * for example `USA` which is a subset of `USA (Long Range)`
+	 */
+	public getSupportedRFRegions(
+		filterSubsets: boolean = true,
+	): MaybeNotKnown<readonly RFRegion[]> {
+		// If supported by the firmware, rely on the queried information
+		if (
+			this.isSerialAPISetupCommandSupported(
+				SerialAPISetupCommand.GetSupportedRegions,
+			)
+		) {
+			if (this._supportedRegions == NOT_KNOWN) return NOT_KNOWN;
+			const allRegions = new Set(this._supportedRegions.keys());
+			if (filterSubsets) {
+				for (const region of this._supportedRegions.values()) {
+					if (region.includesRegion != undefined) {
+						allRegions.delete(region.includesRegion);
+					}
+				}
+			}
+			return [...allRegions].toSorted((a, b) => a - b);
+		}
+
+		// Fallback: Hardcoded list of known supported regions
+		const ret = new Set([
+			// Always supported
+			RFRegion.Europe,
+			RFRegion.USA,
+			RFRegion["Australia/New Zealand"],
+			RFRegion["Hong Kong"],
+			RFRegion.India,
+			RFRegion.Israel,
+			RFRegion.Russia,
+			RFRegion.China,
+			RFRegion.Japan,
+			RFRegion.Korea,
+			RFRegion["Default (EU)"],
+		]);
+
+		if (this.isLongRangeCapable()) {
+			// All LR capable controllers support USA Long Range
+			ret.add(RFRegion["USA (Long Range)"]);
+			if (filterSubsets) ret.delete(RFRegion.USA);
+		}
+
+		if (this.isEULongRangeCapable()) {
+			ret.add(RFRegion["Europe (Long Range)"]);
+			if (filterSubsets) ret.delete(RFRegion.Europe);
+		}
+
+		return [...ret].toSorted((a, b) => a - b);
+	}
+
+	private async applyLegalPowerlevelLimits(
+		region: RFRegion,
+		mesh: boolean,
+		longRange: boolean,
+	): Promise<void> {
+		if (!mesh && !longRange) {
+			return;
+		}
+
+		const desiredTXPowerlevelMesh = getLegalPowerlevelMesh(region);
+		if (mesh && desiredTXPowerlevelMesh !== undefined) {
+			this.driver.controllerLog.print(
+				"Applying legal TX powerlevel for Z-Wave Classic",
+			);
+
+			await this.applyDesiredPowerlevelMesh(
+				desiredTXPowerlevelMesh,
+			);
+		}
+		const desiredTXPowerlevelLR = getLegalPowerlevelLR(region);
+		if (longRange && desiredTXPowerlevelLR !== undefined) {
+			this.driver.controllerLog.print(
+				"Applying legal TX powerlevel for Z-Wave Long Range",
+			);
+			await this.applyDesiredPowerlevelLR(desiredTXPowerlevelLR);
+		}
 	}
 
 	/** Configure the Powerlevel setting of the Z-Wave API */
@@ -5567,15 +7345,12 @@ ${associatedNodes.join(", ")}`,
 				SerialAPISetupCommand.SetPowerlevel16Bit,
 			)
 		) {
-			request = new SerialAPISetup_SetPowerlevel16BitRequest(
-				this.driver,
-				{
-					powerlevel,
-					measured0dBm,
-				},
-			);
+			request = new SerialAPISetup_SetPowerlevel16BitRequest({
+				powerlevel,
+				measured0dBm,
+			});
 		} else {
-			request = new SerialAPISetup_SetPowerlevelRequest(this.driver, {
+			request = new SerialAPISetup_SetPowerlevelRequest({
 				powerlevel,
 				measured0dBm,
 			});
@@ -5593,6 +7368,12 @@ ${associatedNodes.join(", ")}`,
 				ZWaveErrorCodes.Driver_NotSupported,
 			);
 		}
+
+		if (result.success) {
+			this._txPower = powerlevel;
+			this._powerlevelCalibration = measured0dBm;
+		}
+
 		return result.success;
 	}
 
@@ -5609,9 +7390,9 @@ ${associatedNodes.join(", ")}`,
 				SerialAPISetupCommand.GetPowerlevel16Bit,
 			)
 		) {
-			request = new SerialAPISetup_GetPowerlevel16BitRequest(this.driver);
+			request = new SerialAPISetup_GetPowerlevel16BitRequest();
 		} else {
-			request = new SerialAPISetup_GetPowerlevelRequest(this.driver);
+			request = new SerialAPISetup_GetPowerlevelRequest();
 		}
 		const result = await this.driver.sendMessage<
 			| SerialAPISetup_GetPowerlevelResponse
@@ -5625,7 +7406,207 @@ ${associatedNodes.join(", ")}`,
 				ZWaveErrorCodes.Driver_NotSupported,
 			);
 		}
+
+		this._txPower = result.powerlevel;
+		this._powerlevelCalibration = result.measured0dBm;
+
 		return pick(result, ["powerlevel", "measured0dBm"]);
+	}
+
+	/** Configure the maximum TX powerlevel for Z-Wave Long Range */
+	public async setMaxLongRangePowerlevel(
+		limit: number,
+	): Promise<boolean> {
+		const request = new SerialAPISetup_SetLongRangeMaximumTxPowerRequest({
+			limit,
+		});
+
+		const result = await this.driver.sendMessage<
+			| SerialAPISetup_SetLongRangeMaximumTxPowerResponse
+			| SerialAPISetup_CommandUnsupportedResponse
+		>(request);
+
+		if (result instanceof SerialAPISetup_CommandUnsupportedResponse) {
+			throw new ZWaveError(
+				`Your hardware does not support setting the max. Long Range powerlevel!`,
+				ZWaveErrorCodes.Driver_NotSupported,
+			);
+		}
+
+		if (result.success) {
+			this._maxLongRangePowerlevel = limit;
+		}
+		return result.success;
+	}
+
+	/** Request the maximum TX powerlevel setting for Z-Wave Long Range */
+	public async getMaxLongRangePowerlevel(): Promise<number> {
+		const request = new SerialAPISetup_GetLongRangeMaximumTxPowerRequest();
+		const result = await this.driver.sendMessage<
+			| SerialAPISetup_GetLongRangeMaximumTxPowerResponse
+			| SerialAPISetup_CommandUnsupportedResponse
+		>(request);
+
+		if (result instanceof SerialAPISetup_CommandUnsupportedResponse) {
+			throw new ZWaveError(
+				`Your hardware does not support getting the max. Long Range powerlevel!`,
+				ZWaveErrorCodes.Driver_NotSupported,
+			);
+		}
+
+		this._maxLongRangePowerlevel = result.limit;
+		return result.limit;
+	}
+
+	private async applyDesiredPowerlevelMesh(
+		powerlevel: number,
+	): Promise<void> {
+		if (
+			!this.isSerialAPISetupCommandSupported(
+				SerialAPISetupCommand.SetPowerlevel,
+			)
+			// The values being defined implies that we were able to query the current powerlevel
+			|| this._txPower == undefined
+			|| this._powerlevelCalibration == undefined
+		) {
+			return;
+		}
+
+		const desired = {
+			powerlevel,
+			measured0dBm: this.driver.options.rf?.txPower?.measured0dBm,
+		};
+
+		// Use the cached current powerlevel values if available
+		const current = {
+			powerlevel: this._txPower,
+			measured0dBm: this._powerlevelCalibration,
+		};
+
+		// Only change the powerlevel if needed to avoid unnecessary writes to the NVM
+		if (
+			current.powerlevel !== desired.powerlevel
+			|| (desired.measured0dBm != undefined
+				&& current.measured0dBm !== desired.measured0dBm)
+		) {
+			this.driver.controllerLog.print(
+				`Current powerlevel ${current.powerlevel} dBm (${current.measured0dBm} dBm) differs from desired powerlevel ${desired.powerlevel} dBm (${
+					desired.measured0dBm ?? current.measured0dBm
+				} dBm), configuring it...`,
+			);
+
+			const resp = await this.setPowerlevel(
+				desired.powerlevel,
+				desired.measured0dBm ?? current.measured0dBm,
+			).catch((e) => (e as Error).message);
+
+			if (resp === true) {
+				this.driver.controllerLog.print(`Powerlevel updated`);
+			} else {
+				this.driver.controllerLog.print(
+					`Changing the powerlevel failed!${
+						resp ? ` Reason: ${resp}` : ""
+					}`,
+					"warn",
+				);
+			}
+		}
+	}
+
+	private async applyDesiredPowerlevelLR(
+		powerlevel: number,
+	): Promise<void> {
+		if (
+			!this.isSerialAPISetupCommandSupported(
+				SerialAPISetupCommand.SetLongRangeMaximumTxPower,
+			)
+		) {
+			return;
+		}
+
+		// Only change the powerlevel if needed to avoid unneccesary writes to the NVM
+		if (this.maxLongRangePowerlevel === powerlevel) {
+			return;
+		}
+
+		this.driver.controllerLog.print(
+			`Current max. Long Range powerlevel ${
+				this.maxLongRangePowerlevel?.toFixed(1)
+			} dBm differs from desired powerlevel ${powerlevel} dBm, configuring it...`,
+		);
+
+		const resp = await this.setMaxLongRangePowerlevel(
+			powerlevel,
+		)
+			.catch((e) => (e as Error).message);
+		if (resp === true) {
+			this.driver.controllerLog.print(
+				`max. Long Range powerlevel updated`,
+			);
+		} else {
+			this.driver.controllerLog.print(
+				`Changing the max. Long Range powerlevel failed!${
+					resp ? ` Reason: ${resp}` : ""
+				}`,
+				"warn",
+			);
+		}
+	}
+
+	/**
+	 * Configure channel to use for Z-Wave Long Range.
+	 */
+	public async setLongRangeChannel(
+		channel:
+			| LongRangeChannel.A
+			| LongRangeChannel.B
+			| LongRangeChannel.Auto,
+	): Promise<boolean> {
+		if (
+			!this._supportsLongRangeAutoChannelSelection
+			&& channel === LongRangeChannel.Auto
+		) {
+			throw new ZWaveError(
+				`Your hardware does not support automatic Long Range channel selection!`,
+				ZWaveErrorCodes.Driver_NotSupported,
+			);
+		}
+
+		const result = await this.driver.sendMessage<
+			SetLongRangeChannelResponse
+		>(
+			new SetLongRangeChannelRequest({ channel }),
+		);
+
+		if (result.success) {
+			this._longRangeChannel = channel;
+		}
+		return result.success;
+	}
+
+	/** Request the channel setting and capabilities for Z-Wave Long Range */
+	public async getLongRangeChannel(): Promise<
+		{ channel: LongRangeChannel; supportsAutoChannelSelection: boolean }
+	> {
+		const result = await this.driver.sendMessage<
+			GetLongRangeChannelResponse
+		>(
+			new GetLongRangeChannelRequest(),
+		);
+
+		const channel = result.autoChannelSelectionActive
+				&& result.supportsAutoChannelSelection
+			? LongRangeChannel.Auto
+			: result.channel;
+
+		this._longRangeChannel = channel;
+		this._supportsLongRangeAutoChannelSelection =
+			result.supportsAutoChannelSelection;
+
+		return {
+			channel,
+			supportsAutoChannelSelection: result.supportsAutoChannelSelection,
+		};
 	}
 
 	/**
@@ -5643,7 +7624,7 @@ ${associatedNodes.join(", ")}`,
 			| SerialAPISetup_SetNodeIDTypeResponse
 			| SerialAPISetup_CommandUnsupportedResponse
 		>(
-			new SerialAPISetup_SetNodeIDTypeRequest(this.driver, {
+			new SerialAPISetup_SetNodeIDTypeRequest({
 				nodeIdType,
 			}),
 		);
@@ -5689,7 +7670,7 @@ ${associatedNodes.join(", ")}`,
 		const result = await this.driver.sendMessage<
 			| SerialAPISetup_GetMaximumPayloadSizeResponse
 			| SerialAPISetup_CommandUnsupportedResponse
-		>(new SerialAPISetup_GetMaximumPayloadSizeRequest(this.driver), {
+		>(new SerialAPISetup_GetMaximumPayloadSizeRequest(), {
 			supportCheck: false,
 		});
 		if (result instanceof SerialAPISetup_CommandUnsupportedResponse) {
@@ -5707,9 +7688,11 @@ ${associatedNodes.join(", ")}`,
 	 */
 	public async getMaxPayloadSizeLongRange(): Promise<number> {
 		const result = await this.driver.sendMessage<
-			| SerialAPISetup_GetLRMaximumPayloadSizeResponse
+			| SerialAPISetup_GetLongRangeMaximumPayloadSizeResponse
 			| SerialAPISetup_CommandUnsupportedResponse
-		>(new SerialAPISetup_GetLRMaximumPayloadSizeRequest(this.driver));
+		>(
+			new SerialAPISetup_GetLongRangeMaximumPayloadSizeRequest(),
+		);
 		if (result instanceof SerialAPISetup_CommandUnsupportedResponse) {
 			throw new ZWaveError(
 				`Your hardware does not support getting the max. long range payload size!`,
@@ -5751,7 +7734,7 @@ ${associatedNodes.join(", ")}`,
 		const resp = await this.driver.sendMessage<
 			RequestNodeNeighborUpdateReport
 		>(
-			new RequestNodeNeighborUpdateRequest(this.driver, {
+			new RequestNodeNeighborUpdateRequest({
 				nodeId,
 				discoveryTimeout,
 			}),
@@ -5769,19 +7752,28 @@ ${associatedNodes.join(", ")}`,
 	}
 
 	/**
-	 * Returns the known list of neighbors for a node
+	 * Returns the known list of neighbors for a node.
+	 *
+	 * Throws when the node is a Long Range node.
 	 */
 	public async getNodeNeighbors(
 		nodeId: number,
 		onlyRepeaters: boolean = false,
 	): Promise<readonly number[]> {
+		if (isLongRangeNodeId(nodeId)) {
+			throw new ZWaveError(
+				`Cannot request node neighbors for Long Range node ${nodeId}`,
+				ZWaveErrorCodes.Controller_NotSupportedForLongRange,
+			);
+		}
+
 		this.driver.controllerLog.logNode(nodeId, {
 			message: "requesting node neighbors...",
 			direction: "outbound",
 		});
 		try {
 			const resp = await this.driver.sendMessage<GetRoutingInfoResponse>(
-				new GetRoutingInfoRequest(this.driver, {
+				new GetRoutingInfoRequest({
 					nodeId,
 					removeBadLinks: false,
 					removeNonRepeaters: onlyRepeaters,
@@ -5822,6 +7814,102 @@ ${associatedNodes.join(", ")}`,
 		return ret;
 	}
 
+	/** Request additional information about the controller/Z-Wave chip */
+	public async getSerialApiInitData(): Promise<SerialApiInitData> {
+		this.driver.controllerLog.print(
+			`querying additional controller information...`,
+		);
+		const initData = await this.driver.sendMessage<
+			GetSerialApiInitDataResponse
+		>(
+			new GetSerialApiInitDataRequest(),
+		);
+
+		this.driver.controllerLog.print(
+			`received additional controller information:
+  Z-Wave API version:         ${initData.zwaveApiVersion.version} (${initData.zwaveApiVersion.kind})${
+				initData.zwaveChipType
+					? `
+  Z-Wave chip type:           ${
+						typeof initData.zwaveChipType === "string"
+							? initData.zwaveChipType
+							: `unknown (type: ${
+								num2hex(initData.zwaveChipType.type)
+							}, version: ${
+								num2hex(initData.zwaveChipType.version)
+							})`
+					}`
+					: ""
+			}
+  node type                   ${getEnumMemberName(NodeType, initData.nodeType)}
+  controller role:            ${initData.isPrimary ? "primary" : "secondary"}
+  controller is the SIS:      ${initData.isSIS}
+  controller supports timers: ${initData.supportsTimers}
+  Z-Wave Classic nodes:       ${initData.nodeIds.join(", ")}`,
+		);
+
+		const ret: SerialApiInitData = {
+			...pick(initData, [
+				"zwaveApiVersion",
+				"zwaveChipType",
+				"isPrimary",
+				"isSIS",
+				"nodeType",
+				"supportsTimers",
+			]),
+			nodeIds: [...initData.nodeIds],
+			// ignore the initVersion, no clue what to do with it
+		};
+
+		// and remember the new info
+		this._zwaveApiVersion = initData.zwaveApiVersion;
+		this._zwaveChipType = initData.zwaveChipType;
+		this._isPrimary = initData.isPrimary;
+		this._isSIS = initData.isSIS;
+		this._nodeType = initData.nodeType;
+		this._supportsTimers = initData.supportsTimers;
+
+		return ret;
+	}
+
+	/** Determines the controller's network role/capabilities */
+	public async getControllerCapabilities(): Promise<ControllerCapabilities> {
+		this.driver.controllerLog.print(`querying controller capabilities...`);
+		const result = await this.driver.sendMessage<
+			GetControllerCapabilitiesResponse
+		>(
+			new GetControllerCapabilitiesRequest(),
+			{ supportCheck: false },
+		);
+
+		const ret: ControllerCapabilities = {
+			isSecondary: result.isSecondary,
+			isUsingHomeIdFromOtherNetwork: result.isUsingHomeIdFromOtherNetwork,
+			isSISPresent: result.isSISPresent,
+			wasRealPrimary: result.wasRealPrimary,
+			isSUC: result.isStaticUpdateController,
+			noNodesIncluded: result.noNodesIncluded,
+		};
+
+		this._isSecondary = ret.isSecondary;
+		this._isUsingHomeIdFromOtherNetwork = ret.isUsingHomeIdFromOtherNetwork;
+		this._isSISPresent = ret.isSISPresent;
+		this._wasRealPrimary = ret.wasRealPrimary;
+		this._isSUC = ret.isSUC;
+		this._noNodesIncluded = ret.noNodesIncluded;
+
+		this.driver.controllerLog.print(
+			`received controller capabilities:
+  controller role:      ${getEnumMemberName(ControllerRole, this.role!)}
+  is the SUC:           ${ret.isSUC}
+  started this network: ${!ret.isUsingHomeIdFromOtherNetwork}
+  SIS is present:       ${ret.isSISPresent}
+  was real primary:     ${ret.wasRealPrimary}`,
+		);
+
+		return ret;
+	}
+
 	/**
 	 * @internal
 	 * Deserializes the controller information and all nodes from the cache.
@@ -5852,7 +7940,7 @@ ${associatedNodes.join(", ")}`,
 				`Turning RF ${enabled ? "on" : "off"}...`,
 			);
 			const ret = await this.driver.sendMessage<SetRFReceiveModeResponse>(
-				new SetRFReceiveModeRequest(this.driver, { enabled }),
+				new SetRFReceiveModeRequest({ enabled }),
 			);
 			return ret.isOK();
 		} catch (e) {
@@ -5868,16 +7956,35 @@ ${associatedNodes.join(", ")}`,
 		}
 	}
 
+	private _nvm: NVMAdapter | undefined;
+	/** Provides access to the controller's non-volatile memory */
+	public get nvm(): NVMAdapter {
+		if (!this._nvm) {
+			if (this.sdkVersionGte("7.0")) {
+				const io = new BufferedNVMReader(new SerialNVMIO700(this));
+				const nvm3 = new NVM3(io);
+				this._nvm = new NVM3Adapter(nvm3);
+			} else {
+				const io = new BufferedNVMReader(new SerialNVMIO500(this));
+				const nvm = new NVM500(io);
+				this._nvm = new NVM500Adapter(nvm);
+			}
+		}
+
+		return this._nvm;
+	}
+
 	/**
 	 * **Z-Wave 500 series only**
 	 *
 	 * Initialize the Firmware Update functionality and determine if the firmware can be updated.
+	 * @internal
 	 */
-	private async firmwareUpdateNVMInit(): Promise<boolean> {
+	public async firmwareUpdateNVMInit(): Promise<boolean> {
 		const ret = await this.driver.sendMessage<
 			FirmwareUpdateNVM_InitResponse
 		>(
-			new FirmwareUpdateNVM_InitRequest(this.driver),
+			new FirmwareUpdateNVM_InitRequest(),
 		);
 		return ret.supported;
 	}
@@ -5886,12 +7993,13 @@ ${associatedNodes.join(", ")}`,
 	 * **Z-Wave 500 series only**
 	 *
 	 * Set the NEWIMAGE marker in the NVM (to the given value), which is used to signal that a new firmware image is present
+	 * @internal
 	 */
-	private async firmwareUpdateNVMSetNewImage(
+	public async firmwareUpdateNVMSetNewImage(
 		value: boolean = true,
 	): Promise<void> {
 		await this.driver.sendMessage<FirmwareUpdateNVM_SetNewImageResponse>(
-			new FirmwareUpdateNVM_SetNewImageRequest(this.driver, {
+			new FirmwareUpdateNVM_SetNewImageRequest({
 				newImage: value,
 			}),
 		);
@@ -5906,7 +8014,7 @@ ${associatedNodes.join(", ")}`,
 		const ret = await this.driver.sendMessage<
 			FirmwareUpdateNVM_GetNewImageResponse
 		>(
-			new FirmwareUpdateNVM_GetNewImageRequest(this.driver),
+			new FirmwareUpdateNVM_GetNewImageRequest(),
 		);
 		return ret.newImage;
 	}
@@ -5924,7 +8032,7 @@ ${associatedNodes.join(", ")}`,
 		const ret = await this.driver.sendMessage<
 			FirmwareUpdateNVM_UpdateCRC16Response
 		>(
-			new FirmwareUpdateNVM_UpdateCRC16Request(this.driver, {
+			new FirmwareUpdateNVM_UpdateCRC16Request({
 				offset,
 				blockLength,
 				crcSeed,
@@ -5937,13 +8045,14 @@ ${associatedNodes.join(", ")}`,
 	 * **Z-Wave 500 series only**
 	 *
 	 * Writes the given data into the firmware update region of the NVM.
+	 * @internal
 	 */
-	private async firmwareUpdateNVMWrite(
+	public async firmwareUpdateNVMWrite(
 		offset: number,
-		buffer: Buffer,
+		buffer: BytesView,
 	): Promise<void> {
 		await this.driver.sendMessage<FirmwareUpdateNVM_WriteResponse>(
-			new FirmwareUpdateNVM_WriteRequest(this.driver, {
+			new FirmwareUpdateNVM_WriteRequest({
 				offset,
 				buffer,
 			}),
@@ -5954,12 +8063,13 @@ ${associatedNodes.join(", ")}`,
 	 * **Z-Wave 500 series only**
 	 *
 	 * Checks if the firmware present in the NVM is valid
+	 * @internal
 	 */
-	private async firmwareUpdateNVMIsValidCRC16(): Promise<boolean> {
+	public async firmwareUpdateNVMIsValidCRC16(): Promise<boolean> {
 		const ret = await this.driver.sendMessage<
 			FirmwareUpdateNVM_IsValidCRC16Response
 		>(
-			new FirmwareUpdateNVM_IsValidCRC16Request(this.driver),
+			new FirmwareUpdateNVM_IsValidCRC16Request(),
 		);
 		return ret.isValid;
 	}
@@ -5971,7 +8081,7 @@ ${associatedNodes.join(", ")}`,
 	 */
 	public async getNVMId(): Promise<NVMId> {
 		const ret = await this.driver.sendMessage<GetNVMIdResponse>(
-			new GetNVMIdRequest(this.driver),
+			new GetNVMIdRequest(),
 		);
 		return pick(ret, ["nvmManufacturerId", "memoryType", "memorySize"]);
 	}
@@ -5983,7 +8093,7 @@ ${associatedNodes.join(", ")}`,
 	 */
 	public async externalNVMReadByte(offset: number): Promise<number> {
 		const ret = await this.driver.sendMessage<ExtNVMReadLongByteResponse>(
-			new ExtNVMReadLongByteRequest(this.driver, { offset }),
+			new ExtNVMReadLongByteRequest({ offset }),
 		);
 		return ret.byte;
 	}
@@ -6002,7 +8112,7 @@ ${associatedNodes.join(", ")}`,
 		data: number,
 	): Promise<boolean> {
 		const ret = await this.driver.sendMessage<ExtNVMWriteLongByteResponse>(
-			new ExtNVMWriteLongByteRequest(this.driver, { offset, byte: data }),
+			new ExtNVMWriteLongByteRequest({ offset, byte: data }),
 		);
 		return ret.success;
 	}
@@ -6015,9 +8125,9 @@ ${associatedNodes.join(", ")}`,
 	public async externalNVMReadBuffer(
 		offset: number,
 		length: number,
-	): Promise<Buffer> {
+	): Promise<BytesView> {
 		const ret = await this.driver.sendMessage<ExtNVMReadLongBufferResponse>(
-			new ExtNVMReadLongBufferRequest(this.driver, {
+			new ExtNVMReadLongBufferRequest({
 				offset,
 				length,
 			}),
@@ -6026,16 +8136,18 @@ ${associatedNodes.join(", ")}`,
 	}
 
 	/**
-	 * **Z-Wave 700 series only**
+	 * **Z-Wave 700+ series only**
 	 *
 	 * Reads a buffer from the external NVM at the given offset
+	 *
+	 * **Note:** Prefer {@link externalNVMReadBufferExt} if supported, as that command supports larger NVMs than 64 KiB.
 	 */
 	public async externalNVMReadBuffer700(
 		offset: number,
 		length: number,
-	): Promise<{ buffer: Buffer; endOfFile: boolean }> {
+	): Promise<{ buffer: BytesView; endOfFile: boolean }> {
 		const ret = await this.driver.sendMessage<NVMOperationsResponse>(
-			new NVMOperationsReadRequest(this.driver, {
+			new NVMOperationsReadRequest({
 				offset,
 				length,
 			}),
@@ -6062,6 +8174,50 @@ ${associatedNodes.join(", ")}`,
 	}
 
 	/**
+	 * **Z-Wave 700+ series only**
+	 *
+	 * Reads a buffer from the external NVM at the given offset
+	 *
+	 * **Note:** If supported, this command should be preferred over {@link externalNVMReadBuffer700} as it supports larger NVMs than 64 KiB.
+	 */
+	public async externalNVMReadBufferExt(
+		offset: number,
+		length: number,
+	): Promise<{ buffer: BytesView; endOfFile: boolean }> {
+		const ret = await this.driver.sendMessage<
+			ExtendedNVMOperationsResponse
+		>(
+			new ExtendedNVMOperationsReadRequest({
+				offset,
+				length,
+			}),
+		);
+		if (!ret.isOK()) {
+			let message = "Could not read from the external NVM";
+			if (
+				ret.status
+					=== ExtendedNVMOperationStatus.Error_OperationInterference
+			) {
+				message += ": interference between read and write operation.";
+			} else if (
+				ret.status
+					=== ExtendedNVMOperationStatus.Error_OperationMismatch
+			) {
+				message += ": wrong operation requested.";
+			}
+			throw new ZWaveError(
+				message,
+				ZWaveErrorCodes.Controller_CommandError,
+			);
+		}
+
+		return {
+			buffer: ret.bufferOrBitmask,
+			endOfFile: ret.status === ExtendedNVMOperationStatus.EndOfFile,
+		};
+	}
+
+	/**
 	 * **Z-Wave 500 series only**
 	 *
 	 * Writes a buffer to the external NVM at the given offset
@@ -6072,12 +8228,12 @@ ${associatedNodes.join(", ")}`,
 	 */
 	public async externalNVMWriteBuffer(
 		offset: number,
-		buffer: Buffer,
+		buffer: BytesView,
 	): Promise<boolean> {
 		const ret = await this.driver.sendMessage<
 			ExtNVMWriteLongBufferResponse
 		>(
-			new ExtNVMWriteLongBufferRequest(this.driver, {
+			new ExtNVMWriteLongBufferRequest({
 				offset,
 				buffer,
 			}),
@@ -6086,18 +8242,21 @@ ${associatedNodes.join(", ")}`,
 	}
 
 	/**
-	 * **Z-Wave 700 series only**
+	 * **Z-Wave 700+ series only**
 	 *
 	 * Writes a buffer to the external NVM at the given offset
+	 *
+	 * **Note:** Prefer {@link externalNVMWriteBufferExt} if supported, as that command supports larger NVMs than 64 KiB.
+	 *
 	 * **WARNING:** This function can write in the full NVM address space and is not offset to start at the application area.
 	 * Take care not to accidentally overwrite the protocol NVM area!
 	 */
 	public async externalNVMWriteBuffer700(
 		offset: number,
-		buffer: Buffer,
+		buffer: BytesView,
 	): Promise<{ endOfFile: boolean }> {
 		const ret = await this.driver.sendMessage<NVMOperationsResponse>(
-			new NVMOperationsWriteRequest(this.driver, {
+			new NVMOperationsWriteRequest({
 				offset,
 				buffer,
 			}),
@@ -6124,13 +8283,67 @@ ${associatedNodes.join(", ")}`,
 	}
 
 	/**
-	 * **Z-Wave 700 series only**
+	 * **Z-Wave 700+ series only**
+	 *
+	 * Writes a buffer to the external NVM at the given offset
+	 *
+	 * **Note:** If supported, this command should be preferred over {@link externalNVMWriteBuffer700} as it supports larger NVMs than 64 KiB.
+	 *
+	 * **WARNING:** This function can write in the full NVM address space and is not offset to start at the application area.
+	 * Take care not to accidentally overwrite the protocol NVM area!
+	 */
+	public async externalNVMWriteBufferExt(
+		offset: number,
+		buffer: BytesView,
+	): Promise<{ endOfFile: boolean }> {
+		const ret = await this.driver.sendMessage<
+			ExtendedNVMOperationsResponse
+		>(
+			new ExtendedNVMOperationsWriteRequest({
+				offset,
+				buffer,
+			}),
+		);
+
+		if (!ret.isOK()) {
+			let message = "Could not write to the external NVM";
+			if (
+				ret.status
+					=== ExtendedNVMOperationStatus.Error_OperationInterference
+			) {
+				message += ": interference between read and write operation.";
+			} else if (
+				ret.status
+					=== ExtendedNVMOperationStatus.Error_OperationMismatch
+			) {
+				message += ": wrong operation requested.";
+			} else if (
+				ret.status
+					=== ExtendedNVMOperationStatus.Error_SubCommandNotSupported
+			) {
+				message += ": sub-command not supported.";
+			}
+			throw new ZWaveError(
+				message,
+				ZWaveErrorCodes.Controller_CommandError,
+			);
+		}
+
+		return {
+			endOfFile: ret.status === ExtendedNVMOperationStatus.EndOfFile,
+		};
+	}
+
+	/**
+	 * **Z-Wave 700+ series only**
 	 *
 	 * Opens the controller's external NVM for reading/writing and returns the NVM size
+	 *
+	 * **Note:** Prefer {@link externalNVMOpenExt} if supported, as that command supports larger NVMs than 64 KiB.
 	 */
 	public async externalNVMOpen(): Promise<number> {
 		const ret = await this.driver.sendMessage<NVMOperationsResponse>(
-			new NVMOperationsOpenRequest(this.driver),
+			new NVMOperationsOpenRequest(),
 		);
 		if (!ret.isOK()) {
 			throw new ZWaveError(
@@ -6142,13 +8355,69 @@ ${associatedNodes.join(", ")}`,
 	}
 
 	/**
-	 * **Z-Wave 700 series only**
+	 * **Z-Wave 700+ series only**
+	 *
+	 * Opens the controller's external NVM for reading/writing and returns the NVM size and supported operations.
+	 *
+	 * **Note:** If supported, this command should be preferred over {@link externalNVMOpen} as it supports larger NVMs than 64 KiB.
+	 */
+	public async externalNVMOpenExt(): Promise<{
+		size: number;
+		supportedOperations: ExtendedNVMOperationsCommand[];
+	}> {
+		const ret = await this.driver.sendMessage<
+			ExtendedNVMOperationsResponse
+		>(
+			new ExtendedNVMOperationsOpenRequest(),
+		);
+		if (!ret.isOK()) {
+			throw new ZWaveError(
+				"Failed to open the external NVM",
+				ZWaveErrorCodes.Controller_CommandError,
+			);
+		}
+		const size = ret.offsetOrSize;
+		const supportedOperations = parseBitMask(
+			ret.bufferOrBitmask,
+			ExtendedNVMOperationsCommand.Open,
+		);
+		return {
+			size,
+			supportedOperations,
+		};
+	}
+
+	/**
+	 * **Z-Wave 700+ series only**
 	 *
 	 * Closes the controller's external NVM
+	 *
+	 * **Note:** Prefer {@link externalNVMCloseExt} if supported, as that command supports larger NVMs than 64 KiB.
 	 */
 	public async externalNVMClose(): Promise<void> {
 		const ret = await this.driver.sendMessage<NVMOperationsResponse>(
-			new NVMOperationsCloseRequest(this.driver),
+			new NVMOperationsCloseRequest(),
+		);
+		if (!ret.isOK()) {
+			throw new ZWaveError(
+				"Failed to close the external NVM",
+				ZWaveErrorCodes.Controller_CommandError,
+			);
+		}
+	}
+
+	/**
+	 * **Z-Wave 700+ series only**
+	 *
+	 * Closes the controller's external NVM
+	 *
+	 * **Note:** If supported, this command should be preferred over {@link externalNVMClose} as it supports larger NVMs than 64 KiB.
+	 */
+	public async externalNVMCloseExt(): Promise<void> {
+		const ret = await this.driver.sendMessage<
+			ExtendedNVMOperationsResponse
+		>(
+			new ExtendedNVMOperationsCloseRequest(),
 		);
 		if (!ret.isOK()) {
 			throw new ZWaveError(
@@ -6165,7 +8434,7 @@ ${associatedNodes.join(", ")}`,
 	 */
 	public async backupNVMRaw(
 		onProgress?: (bytesRead: number, total: number) => void,
-	): Promise<Buffer> {
+	): Promise<BytesView> {
 		this.driver.controllerLog.print("Backing up NVM...");
 
 		// Turn Z-Wave radio off to avoid having the protocol write to the NVM while dumping it
@@ -6176,13 +8445,17 @@ ${associatedNodes.join(", ")}`,
 			);
 		}
 
-		let ret: Buffer;
+		// Disable watchdog to prevent resets during NVM access
+		await this.stopWatchdog();
+
+		let ret: BytesView;
 		try {
 			if (this.sdkVersionGte("7.0")) {
 				ret = await this.backupNVMRaw700(onProgress);
 				// All 7.xx versions so far seem to have a bug where the NVM is not properly closed after reading
 				// resulting in extremely strange controller behavior after a backup. To work around this, restart the stick if possible
 				await this.driver.trySoftReset();
+				// Soft-resetting will enable the watchdog again
 			} else {
 				ret = await this.backupNVMRaw500(onProgress);
 			}
@@ -6201,7 +8474,7 @@ ${associatedNodes.join(", ")}`,
 
 	private async backupNVMRaw500(
 		onProgress?: (bytesRead: number, total: number) => void,
-	): Promise<Buffer> {
+	): Promise<BytesView> {
 		const size = nvmSizeToBufferSize((await this.getNVMId()).memorySize);
 		if (!size) {
 			throw new ZWaveError(
@@ -6210,11 +8483,19 @@ ${associatedNodes.join(", ")}`,
 			);
 		}
 
-		const ret = Buffer.allocUnsafe(size);
+		const ret = new Bytes(size);
 		let offset = 0;
 		// Try reading the maximum size at first, the Serial API should return chunks in a size it supports
 		// For some reason, there is no documentation and no official command for this
-		let chunkSize: number = Math.min(0xffff, ret.length);
+		//
+		// However, some sticks go haywire if we use a chunk size that is too large,
+		// so we figure out if we need to start small.
+		const initialChunkSize = getInitial500SeriesNVMBackupChunkSize(
+			this._manufacturerId,
+			this._productType,
+			this._productId,
+		);
+		let chunkSize: number = Math.min(initialChunkSize, ret.length);
 		while (offset < ret.length) {
 			const chunk = await this.externalNVMReadBuffer(
 				offset,
@@ -6226,7 +8507,7 @@ ${associatedNodes.join(", ")}`,
 				chunkSize = 48;
 				continue;
 			}
-			chunk.copy(ret, offset);
+			ret.set(chunk, offset);
 			offset += chunk.length;
 			if (chunkSize > chunk.length) chunkSize = chunk.length;
 
@@ -6238,29 +8519,54 @@ ${associatedNodes.join(", ")}`,
 
 	private async backupNVMRaw700(
 		onProgress?: (bytesRead: number, total: number) => void,
-	): Promise<Buffer> {
-		// Open NVM for reading
-		const size = await this.externalNVMOpen();
+	): Promise<BytesView> {
+		let open: () => Promise<number>;
+		let read: (
+			offset: number,
+			length: number,
+		) => Promise<{ buffer: BytesView; endOfFile: boolean }>;
+		let close: () => Promise<void>;
 
-		const ret = Buffer.allocUnsafe(size);
+		if (
+			this.supportedFunctionTypes?.includes(
+				FunctionType.ExtendedNVMOperations,
+			)
+		) {
+			open = async () => {
+				const { size } = await this.externalNVMOpenExt();
+				return size;
+			};
+			read = (offset, length) =>
+				this.externalNVMReadBufferExt(offset, length);
+			close = () => this.externalNVMCloseExt();
+		} else {
+			open = () => this.externalNVMOpen();
+			read = (offset, length) =>
+				this.externalNVMReadBuffer700(offset, length);
+			close = () => this.externalNVMClose();
+		}
+
+		// Open NVM for reading
+		const size = await open();
+
+		const ret = new Bytes(size);
 		let offset = 0;
 		// Try reading the maximum size at first, the Serial API should return chunks in a size it supports
 		// For some reason, there is no documentation and no official command for this
 		let chunkSize: number = Math.min(0xff, ret.length);
 		try {
 			while (offset < ret.length) {
-				const { buffer: chunk, endOfFile } = await this
-					.externalNVMReadBuffer700(
-						offset,
-						Math.min(chunkSize, ret.length - offset),
-					);
+				const { buffer: chunk, endOfFile } = await read(
+					offset,
+					Math.min(chunkSize, ret.length - offset),
+				);
 				if (chunkSize === 0xff && chunk.length === 0) {
 					// Some SDK versions return an empty buffer when trying to read a buffer that is too long
 					// Fallback to a sane (but maybe slow) size
 					chunkSize = 48;
 					continue;
 				}
-				chunk.copy(ret, offset);
+				ret.set(chunk, offset);
 				offset += chunk.length;
 				if (chunkSize > chunk.length) chunkSize = chunk.length;
 
@@ -6271,7 +8577,7 @@ ${associatedNodes.join(", ")}`,
 			}
 		} finally {
 			// Whatever happens, close the NVM
-			await this.externalNVMClose();
+			await close();
 		}
 
 		return ret;
@@ -6288,11 +8594,13 @@ ${associatedNodes.join(", ")}`,
 	 * @param nvmData The NVM backup to be restored
 	 * @param convertProgress Can be used to monitor the progress of the NVM conversion, which may take several seconds up to a few minutes depending on the NVM size
 	 * @param restoreProgress Can be used to monitor the progress of the restore operation, which may take several seconds up to a few minutes depending on the NVM size
+	 * @param migrateOptions Influence which data should be preserved during a migration
 	 */
 	public async restoreNVM(
-		nvmData: Buffer,
+		nvmData: BytesView,
 		convertProgress?: (bytesRead: number, total: number) => void,
 		restoreProgress?: (bytesWritten: number, total: number) => void,
+		migrateOptions?: MigrateNVMOptions,
 	): Promise<void> {
 		// Turn Z-Wave radio off to avoid having the protocol write to the NVM while dumping it
 		if (!(await this.toggleRF(false))) {
@@ -6302,33 +8610,63 @@ ${associatedNodes.join(", ")}`,
 			);
 		}
 
+		// Disable watchdog to prevent resets during NVM access
+		await this.stopWatchdog();
+
 		// Restoring a potentially incompatible NVM happens in three steps:
 		// 1. the current NVM is read
 		// 2. the given NVM data is converted to match the current format
 		// 3. the converted data is written to the NVM
 
+		this.driver.controllerLog.print(
+			"Converting NVM to target format...",
+		);
+		let targetNVM: BytesView;
+		let convertedNVM: BytesView;
 		try {
-			this.driver.controllerLog.print(
-				"Converting NVM to target format...",
-			);
-			let targetNVM: Buffer;
 			if (this.sdkVersionGte("7.0")) {
 				targetNVM = await this.backupNVMRaw700(convertProgress);
 			} else {
 				targetNVM = await this.backupNVMRaw500(convertProgress);
 			}
-			const convertedNVM = migrateNVM(nvmData, targetNVM);
 
+			convertedNVM = await migrateNVM(
+				nvmData,
+				targetNVM,
+				migrateOptions,
+			);
+		} catch (e) {
+			// If the process fails, at least turn the Z-Wave radio back on
+			await this.toggleRF(true);
+
+			// And re-throw the error with a more descriptive message
+			const message = "Failed to convert NVM to target format: "
+				+ (e as Error).message;
+			this.driver.controllerLog.print(message, "error");
+			(e as Error).message = message;
+			throw e;
+		}
+
+		try {
 			this.driver.controllerLog.print("Restoring NVM backup...");
 			if (this.sdkVersionGte("7.0")) {
 				await this.restoreNVMRaw700(convertedNVM, restoreProgress);
 			} else {
 				await this.restoreNVMRaw500(convertedNVM, restoreProgress);
 			}
-			this.driver.controllerLog.print("NVM backup restored");
-		} finally {
-			// Whatever happens, turn Z-Wave radio back on
+			this.driver.controllerLog.print(
+				"NVM backup restored. Restarting to activate the restored backup...",
+			);
+		} catch (e) {
+			// If the process fails, at least turn the Z-Wave radio back on
 			await this.toggleRF(true);
+
+			// And re-throw the error with a more descriptive message
+			const message = "Failed to restore NVM backup: "
+				+ (e as Error).message;
+			this.driver.controllerLog.print(message, "error");
+			(e as Error).message = message;
+			throw e;
 		}
 
 		// After restoring an NVM backup, the controller's capabilities may have changed.
@@ -6336,13 +8674,7 @@ ${associatedNodes.join(", ")}`,
 		// Reset all info about all nodes, so they get re-interviewed.
 		this._nodes.clear();
 
-		// Normally we'd only need to soft reset the stick, but we also need to re-interview the controller and potentially all nodes.
-		// Just forcing a restart of the driver seems easier.
-
-		await this.driver.softResetAndRestart(
-			"Restarting driver to activate restored NVM backup...",
-			"Applying the NVM backup requires a driver restart!",
-		);
+		await this.driver.softResetAndRestart();
 	}
 
 	/**
@@ -6355,7 +8687,7 @@ ${associatedNodes.join(", ")}`,
 	 * @param onProgress Can be used to monitor the progress of the operation, which may take several seconds up to a few minutes depending on the NVM size
 	 */
 	public async restoreNVMRaw(
-		nvmData: Buffer,
+		nvmData: BytesView,
 		onProgress?: (bytesWritten: number, total: number) => void,
 	): Promise<void> {
 		this.driver.controllerLog.print("Restoring NVM...");
@@ -6415,7 +8747,7 @@ ${associatedNodes.join(", ")}`,
 	}
 
 	private async restoreNVMRaw500(
-		nvmData: Buffer,
+		nvmData: BytesView,
 		onProgress?: (bytesWritten: number, total: number) => void,
 	): Promise<void> {
 		const size = nvmSizeToBufferSize((await this.getNVMId()).memorySize);
@@ -6427,7 +8759,7 @@ ${associatedNodes.join(", ")}`,
 		} else if (size !== nvmData.length) {
 			// This might be a converted NVM buffer which contains only the first relevant part.
 			// The first two bytes must point to the last byte in the buffer then
-			const actualSize = 1 + nvmData.readUInt16BE(0);
+			const actualSize = 1 + Bytes.view(nvmData).readUInt16BE(0);
 			if (actualSize !== nvmData.length) {
 				throw new ZWaveError(
 					"The given data does not match the NVM size - cannot restore!",
@@ -6436,27 +8768,37 @@ ${associatedNodes.join(", ")}`,
 			}
 
 			// Now we only need to figure out which part of the NVM needs to be overwritten when restoring
-			const oldSize = 1
-				+ (await this.externalNVMReadBuffer(0, 2)).readUInt16BE(0);
+			const firstTwoNVMBytes = Bytes.view(
+				await this.externalNVMReadBuffer(0, 2),
+			);
+			const oldSize = 1 + firstTwoNVMBytes.readUInt16BE(0);
 			if (oldSize > actualSize) {
 				// Pad the rest with 0xff
-				nvmData = Buffer.concat([
+				nvmData = Bytes.concat([
 					nvmData,
-					Buffer.alloc(oldSize - actualSize, 0xff),
+					Bytes.alloc(oldSize - actualSize, 0xff),
 				]);
 			}
 		}
 
-		// Figure out the maximum chunk size the Serial API supports
+		// Try reading the maximum size at first, the Serial API should return chunks in a size it supports
 		// For some reason, there is no documentation and no official command for this
+		//
+		// However, some sticks go haywire if we use a chunk size that is too large,
+		// so we figure out if we need to start small.
+		const initialChunkSize = getInitial500SeriesNVMBackupChunkSize(
+			this._manufacturerId,
+			this._productType,
+			this._productId,
+		);
 		// The write requests need 5 bytes more than the read response, so subtract 5 from the returned length
-		const chunkSize = (await this.externalNVMReadBuffer(0, 0xffff)).length
-			- 5;
+		const chunkSize =
+			(await this.externalNVMReadBuffer(0, initialChunkSize)).length - 5;
 
 		for (let offset = 0; offset < nvmData.length; offset += chunkSize) {
 			await this.externalNVMWriteBuffer(
 				offset,
-				nvmData.slice(offset, offset + chunkSize),
+				nvmData.subarray(offset, offset + chunkSize),
 			);
 			// Report progress for listeners
 			if (onProgress) {
@@ -6466,11 +8808,45 @@ ${associatedNodes.join(", ")}`,
 	}
 
 	private async restoreNVMRaw700(
-		nvmData: Buffer,
+		nvmData: BytesView,
 		onProgress?: (bytesWritten: number, total: number) => void,
 	): Promise<void> {
+		let open: () => Promise<number>;
+		let read: (
+			offset: number,
+			length: number,
+		) => Promise<{ buffer: BytesView; endOfFile: boolean }>;
+		let write: (
+			offset: number,
+			buffer: BytesView,
+		) => Promise<{ endOfFile: boolean }>;
+		let close: () => Promise<void>;
+
+		if (
+			this.supportedFunctionTypes?.includes(
+				FunctionType.ExtendedNVMOperations,
+			)
+		) {
+			open = async () => {
+				const { size } = await this.externalNVMOpenExt();
+				return size;
+			};
+			read = (offset, length) =>
+				this.externalNVMReadBufferExt(offset, length);
+			write = (offset, buffer) =>
+				this.externalNVMWriteBufferExt(offset, buffer);
+			close = () => this.externalNVMCloseExt();
+		} else {
+			open = () => this.externalNVMOpen();
+			read = (offset, length) =>
+				this.externalNVMReadBuffer700(offset, length);
+			write = (offset, buffer) =>
+				this.externalNVMWriteBuffer700(offset, buffer);
+			close = () => this.externalNVMClose();
+		}
+
 		// Open NVM for reading
-		const size = await this.externalNVMOpen();
+		const size = await open();
 
 		if (size !== nvmData.length) {
 			throw new ZWaveError(
@@ -6483,17 +8859,16 @@ ${associatedNodes.join(", ")}`,
 		// For some reason, there is no documentation and no official command for this
 		// The write requests have the same size as the read response - if this yields no
 		// data, default to a sane (but maybe slow) size
-		const chunkSize =
-			(await this.externalNVMReadBuffer700(0, 0xff)).buffer.length || 48;
+		const chunkSize = (await read(0, 0xff)).buffer.length || 48;
 
 		// Close NVM and re-open again for writing
-		await this.externalNVMClose();
-		await this.externalNVMOpen();
+		await close();
+		await open();
 
 		for (let offset = 0; offset < nvmData.length; offset += chunkSize) {
-			const { endOfFile } = await this.externalNVMWriteBuffer700(
+			const { endOfFile } = await write(
 				offset,
-				nvmData.slice(offset, offset + chunkSize),
+				nvmData.subarray(offset, offset + chunkSize),
 			);
 
 			// Report progress for listeners
@@ -6502,7 +8877,7 @@ ${associatedNodes.join(", ")}`,
 			if (endOfFile) break;
 		}
 		// Close NVM
-		await this.externalNVMClose();
+		await close();
 	}
 
 	/**
@@ -6514,14 +8889,16 @@ ${associatedNodes.join(", ")}`,
 		rssiChannel0: RSSI;
 		rssiChannel1: RSSI;
 		rssiChannel2?: RSSI;
+		rssiChannel3?: RSSI;
 	}> {
 		const ret = await this.driver.sendMessage<GetBackgroundRSSIResponse>(
-			new GetBackgroundRSSIRequest(this.driver),
+			new GetBackgroundRSSIRequest(),
 		);
 		const rssi = pick(ret, [
 			"rssiChannel0",
 			"rssiChannel1",
 			"rssiChannel2",
+			"rssiChannel3",
 		]);
 
 		this.updateStatistics((current) => {
@@ -6556,6 +8933,18 @@ ${associatedNodes.join(", ")}`,
 					),
 				};
 			}
+
+			if (rssi.rssiChannel3 != undefined) {
+				updated.backgroundRSSI!.channel3 = {
+					current: rssi.rssiChannel3,
+					average: averageRSSI(
+						current.backgroundRSSI?.channel3?.average,
+						rssi.rssiChannel3,
+						0.9,
+					),
+				};
+			}
+
 			updated.backgroundRSSI!.timestamp = Date.now();
 
 			return updated;
@@ -6579,10 +8968,7 @@ ${associatedNodes.join(", ")}`,
 	/**
 	 * Retrieves the available firmware updates for the given node from the Z-Wave JS firmware update service.
 	 *
-	 * **Note:** Sleeping nodes need to be woken up for this to work. This method will throw when called for a sleeping node
-	 * which did not wake up within a minute.
-	 *
-	 * **Note:** This requires an API key to be set in the driver options, or passed .
+	 * **Note:** This requires an API key to be set in the driver options, or passed using the `options` parameter.
 	 */
 	public async getAvailableFirmwareUpdates(
 		nodeId: number,
@@ -6605,28 +8991,122 @@ ${associatedNodes.join(", ")}`,
 			);
 		}
 
-		// Now invoke the service
+		// Use the bulk method and extract the result for this specific node
 		try {
-			return await getAvailableFirmwareUpdates(
-				{
-					manufacturerId,
-					productType,
-					productId,
-					firmwareVersion,
-					rfRegion: this.rfRegion,
-				},
+			const allUpdates = await this.getAllAvailableFirmwareUpdates(
+				options,
+			);
+			return allUpdates.get(nodeId) || [];
+		} catch (e: any) {
+			let message =
+				`Cannot check for firmware updates for node ${nodeId}: `;
+			if (e.response) {
+				if (isObject(e.response.data)) {
+					if (typeof e.response.data.error === "string") {
+						message += `${e.response.data.error} `;
+					} else if (typeof e.response.data.message === "string") {
+						message += `${e.response.data.message} `;
+					}
+				}
+				message += `[${e.response.status} ${e.response.statusText}]`;
+			} else if (typeof e.message === "string") {
+				message += e.message;
+			} else {
+				message += `Failed to download update information!`;
+			}
+
+			throw new ZWaveError(
+				message,
+				ZWaveErrorCodes.FWUpdateService_RequestError,
+			);
+		}
+	}
+
+	/**
+	 * Retrieves the available firmware updates for all ready nodes from the Z-Wave JS firmware update service.
+	 *
+	 * **Note:** This requires an API key to be set in the driver options, or passed using the `options` parameter.
+	 *
+	 * @returns A map where the keys are node IDs and the values are available firmware updates. Devices missing from the map are unknown to the firmware update service.
+	 */
+	public async getAllAvailableFirmwareUpdates(
+		options?: GetFirmwareUpdatesOptions,
+	): Promise<Map<number, FirmwareUpdateInfo[]>> {
+		// Collect device fingerprints for all ready nodes
+		const deviceIds: FirmwareUpdateDeviceID[] = [];
+		const nodeIdMap = new ObjectKeyMap<FirmwareUpdateDeviceID, number[]>();
+
+		for (const node of this.nodes.values()) {
+			const { manufacturerId, productType, productId, firmwareVersion } =
+				node;
+
+			// Skip nodes without complete fingerprint information
+			if (
+				typeof manufacturerId !== "number"
+				|| typeof productType !== "number"
+				|| typeof productId !== "number"
+				|| typeof firmwareVersion !== "string"
+			) {
+				continue;
+			}
+
+			const deviceId: FirmwareUpdateDeviceID = {
+				manufacturerId,
+				productType,
+				productId,
+				firmwareVersion,
+			};
+
+			deviceIds.push(deviceId);
+
+			// Create a cache key to map back to node ID
+			if (!nodeIdMap.has(deviceId)) {
+				nodeIdMap.set(deviceId, []);
+			}
+			nodeIdMap.get(deviceId)!.push(node.id);
+		}
+
+		if (deviceIds.length === 0) {
+			return new Map();
+		}
+
+		const rfRegion = // Prefer the actual region...
+			this.rfRegion
+				// ...over the specified one,
+				?? options?.rfRegion
+				// ... and fall back to the configured region on 500 series controllers as a last resort.
+				?? this.driver.options.rf?.region;
+
+		// Perform bulk request
+		try {
+			const bulkResult = await getAvailableFirmwareUpdatesBulk(
+				deviceIds,
 				{
 					userAgent: this.driver.getUserAgentStringWithComponents(
 						options?.additionalUserAgentComponents,
 					),
 					apiKey: options?.apiKey
 						?? this.driver.options.apiKeys?.firmwareUpdateService,
-					includePrereleases: options?.includePrereleases,
+					rfRegion,
 				},
 			);
+
+			// Map results back to node IDs
+			const result = new Map<number, FirmwareUpdateInfo[]>();
+			for (const [deviceKey, updates] of bulkResult) {
+				const nodeIds = nodeIdMap.get(deviceKey) ?? [];
+				// Filter out prerelease updates if desired
+				const filteredUpdates = options?.includePrereleases
+					? updates
+					: updates.filter((u) => u.channel === "stable");
+				// Apply the updates to all nodes that match this fingerprint
+				for (const nodeId of nodeIds) {
+					result.set(nodeId, filteredUpdates);
+				}
+			}
+			return result;
 		} catch (e: any) {
-			let message =
-				`Cannot check for firmware updates for node ${nodeId}: `;
+			let message = `Cannot check for firmware updates: `;
 			if (e.response) {
 				if (isObject(e.response.data)) {
 					if (typeof e.response.data.error === "string") {
@@ -6656,6 +9136,7 @@ ${associatedNodes.join(", ")}`,
 	): Promise<void> {
 		if (
 			deviceId.rfRegion !== undefined
+			&& this.rfRegion !== NOT_KNOWN
 			&& deviceId.rfRegion !== this.rfRegion
 		) {
 			throw new ZWaveError(
@@ -6698,19 +9179,16 @@ ${associatedNodes.join(", ")}`,
 			}
 		}
 
-		const { manufacturerId, productType, productId, firmwareVersion } =
-			node;
-
 		if (
-			manufacturerId !== node.manufacturerId
-			|| productType !== node.productType
-			|| productId !== node.productId
+			node.manufacturerId !== deviceId.manufacturerId
+			|| node.productType !== deviceId.productType
+			|| node.productId !== deviceId.productId
 		) {
 			throw new ZWaveError(
 				`Cannot update firmware for node ${node.id}: The firmware update is for a different device!`,
 				ZWaveErrorCodes.FWUpdateService_DeviceMismatch,
 			);
-		} else if (firmwareVersion !== deviceId.firmwareVersion) {
+		} else if (node.firmwareVersion !== deviceId.firmwareVersion) {
 			throw new ZWaveError(
 				`Cannot update firmware for node ${node.id}: The update is for a different original firmware version!`,
 				ZWaveErrorCodes.FWUpdateService_DeviceMismatch,
@@ -6729,6 +9207,7 @@ ${associatedNodes.join(", ")}`,
 	public async firmwareUpdateOTA(
 		nodeId: number,
 		updateInfo: FirmwareUpdateInfo,
+		options?: FirmwareUpdateOptions,
 	): Promise<FirmwareUpdateResult> {
 		// Don't let two firmware updates happen in parallel
 		if (this.isAnyOTAFirmwareUpdateInProgress()) {
@@ -6740,8 +9219,9 @@ ${associatedNodes.join(", ")}`,
 				ZWaveErrorCodes.FirmwareUpdateCC_NetworkBusy,
 			);
 		}
+
 		// Don't allow updating firmware when the controller is currently updating its own firmware
-		if (this.isFirmwareUpdateInProgress()) {
+		if (this.driver.isOTWFirmwareUpdateInProgress()) {
 			const message =
 				`Failed to start the update: The controller is currently being updated!`;
 			this.driver.controllerLog.print(message, "error");
@@ -6835,365 +9315,1075 @@ ${associatedNodes.join(", ")}`,
 			);
 		}
 
-		return node.updateFirmware(firmwares);
+		return node.updateFirmware(firmwares, options);
 	}
 
-	private _firmwareUpdateInProgress: boolean = false;
+	private _currentLearnMode: LearnModeIntent | undefined;
+	private _joinNetworkOptions: JoinNetworkOptions | undefined;
 
-	/**
-	 * Returns whether a firmware update is in progress for the controller.
-	 */
-	public isFirmwareUpdateInProgress(): boolean {
-		return this._firmwareUpdateInProgress;
-	}
-
-	/**
-	 * Updates the firmware of the controller using the given firmware file.
-	 *
-	 * The return value indicates whether the update was successful.
-	 * **WARNING:** After a successful update, the Z-Wave driver will destroy itself so it can be restarted.
-	 *
-	 * **WARNING:** A failure during this process may put your controller in recovery mode, rendering it unusable until a correct firmware image is uploaded. Use at your own risk!
-	 */
-	public async firmwareUpdateOTW(
-		data: Buffer,
-	): Promise<ControllerFirmwareUpdateResult> {
-		// Don't let two firmware updates happen in parallel
-		if (this.isAnyOTAFirmwareUpdateInProgress()) {
-			const message =
-				`Failed to start the update: A firmware update is already in progress on this network!`;
-			this.driver.controllerLog.print(message, "error");
-			throw new ZWaveError(message, ZWaveErrorCodes.OTW_Update_Busy);
-		}
-		// Don't allow updating firmware when the controller is currently updating its own firmware
-		if (this.isFirmwareUpdateInProgress()) {
-			const message =
-				`Failed to start the update: The controller is currently being updated!`;
-			this.driver.controllerLog.print(message, "error");
-			throw new ZWaveError(message, ZWaveErrorCodes.OTW_Update_Busy);
+	public async beginJoiningNetwork(
+		options?: JoinNetworkOptions,
+	): Promise<JoinNetworkResult> {
+		if (this._currentLearnMode != undefined) {
+			return JoinNetworkResult.Error_Busy;
+		} else if (!this.isLearnModePermitted) {
+			return JoinNetworkResult.Error_NotPermitted;
 		}
 
-		if (this.driver.isInBootloader() || this.sdkVersionGte("7.0")) {
-			// If the controller is stuck in bootloader mode, always use the 700 series update method
-			return this.firmwareUpdateOTW700(data);
-		} else if (
-			this.sdkVersionGte("6.50.0")
-			&& this.supportedFunctionTypes?.includes(
-				FunctionType.FirmwareUpdateNVM,
-			)
-		) {
-			// This is 500 series
-			const wasUpdated = await this.firmwareUpdateOTW500(data);
-			if (wasUpdated.success) {
-				// After updating the firmware on 500 series sticks, we MUST soft-reset them
-				await this.driver.softResetAndRestart(
-					"Activating new firmware and restarting driver...",
-					"Controller firmware updates require a driver restart!",
-				);
+		// FIXME: If the join strategy says S0, remove S2 from the NIF before joining
+
+		try {
+			const result = await this.driver.sendMessage<
+				Message & SuccessIndicator
+			>(
+				new SetLearnModeRequest({
+					intent: LearnModeIntent.Inclusion,
+				}),
+			);
+
+			if (result.isOK()) {
+				this._currentLearnMode = LearnModeIntent.Inclusion;
+				this._joinNetworkOptions = options;
+				return JoinNetworkResult.OK;
 			}
-			return wasUpdated;
-		} else {
-			throw new ZWaveError(
-				`Firmware updates are not supported on this controller`,
-				ZWaveErrorCodes.Controller_NotSupported,
+		} catch (e) {
+			this.driver.controllerLog.print(
+				`Joining a network failed: ${getErrorMessage(e)}`,
+				"error",
 			);
 		}
+
+		this._currentLearnMode = undefined;
+		return JoinNetworkResult.Error_Failed;
 	}
 
-	private async firmwareUpdateOTW500(
-		data: Buffer,
-	): Promise<ControllerFirmwareUpdateResult> {
-		this._firmwareUpdateInProgress = true;
-		let turnedRadioOff = false;
+	public async stopJoiningNetwork(): Promise<boolean> {
+		if (
+			this._currentLearnMode !== LearnModeIntent.LegacyInclusionExclusion
+			// FIXME: ^ only for actual exclusion
+			&& this._currentLearnMode !== LearnModeIntent.Inclusion
+		) {
+			return false;
+		}
+
 		try {
-			this.driver.controllerLog.print("Beginning firmware update");
+			const result = await this.driver.sendMessage<
+				Message & SuccessIndicator
+			>(
+				new SetLearnModeRequest({
+					// TODO: We should be using .Stop here for the non-legacy
+					// inclusion/exclusion, but that command results in a
+					// negative response on current firmwares, even though it works.
+					// Using LegacyStop avoids that, but results in an unexpected
+					// LearnModeFailed callback.
+					intent: LearnModeIntent.LegacyStop,
+				}),
+			);
 
-			const canUpdate = await this.firmwareUpdateNVMInit();
-			if (!canUpdate) {
-				this.driver.controllerLog.print(
-					"OTW update failed: This controller does not support firmware updates",
-					"error",
-				);
-
-				const result: ControllerFirmwareUpdateResult = {
-					success: false,
-					status: ControllerFirmwareUpdateStatus.Error_NotSupported,
-				};
-				this.emit("firmware update finished", result);
-				return result;
+			if (result.isOK()) {
+				this._currentLearnMode = undefined;
+				this._joinNetworkOptions = undefined;
+				return true;
 			}
+		} catch (e) {
+			this.driver.controllerLog.print(
+				`Failed to stop joining a network: ${getErrorMessage(e)}`,
+				"error",
+			);
+		}
 
-			// Avoid interruption by incoming messages
-			await this.toggleRF(false);
-			turnedRadioOff = true;
+		return false;
+	}
 
-			// Upload the firmware data
-			const BLOCK_SIZE = 64;
-			const numFragments = Math.ceil(data.length / BLOCK_SIZE);
-			for (let fragment = 0; fragment < numFragments; fragment++) {
-				const fragmentData = data.slice(
-					fragment * BLOCK_SIZE,
-					(fragment + 1) * BLOCK_SIZE,
-				);
-				await this.firmwareUpdateNVMWrite(
-					fragment * BLOCK_SIZE,
-					fragmentData,
-				);
+	public async beginLeavingNetwork(): Promise<LeaveNetworkResult> {
+		if (this._currentLearnMode != undefined) {
+			return LeaveNetworkResult.Error_Busy;
+		} else if (!this.isLearnModePermitted) {
+			return LeaveNetworkResult.Error_NotPermitted;
+		}
 
-				// This progress is technically too low, but we can keep 100% for after CRC checking this way
-				const progress: ControllerFirmwareUpdateProgress = {
-					sentFragments: fragment,
-					totalFragments: numFragments,
-					progress: roundTo((fragment / numFragments) * 100, 2),
-				};
-				this.emit("firmware update progress", progress);
+		try {
+			const result = await this.driver.sendMessage<
+				Message & SuccessIndicator
+			>(
+				new SetLearnModeRequest({
+					intent: LearnModeIntent.NetworkWideExclusion,
+				}),
+			);
+
+			if (result.isOK()) {
+				this._currentLearnMode = LearnModeIntent.NetworkWideExclusion;
+				return LeaveNetworkResult.OK;
 			}
+		} catch (e) {
+			this.driver.controllerLog.print(
+				`Leaving the current network failed: ${getErrorMessage(e)}`,
+				"error",
+			);
+		}
 
-			// Check if a valid image was written
-			const isValidCRC = await this.firmwareUpdateNVMIsValidCRC16();
-			if (!isValidCRC) {
-				this.driver.controllerLog.print(
-					"OTW update failed: The firmware image is invalid",
-					"error",
-				);
+		this._currentLearnMode = undefined;
+		return LeaveNetworkResult.Error_Failed;
+	}
 
-				const result: ControllerFirmwareUpdateResult = {
-					success: false,
-					status: ControllerFirmwareUpdateStatus.Error_Aborted,
-				};
-				this.emit("firmware update finished", result);
-				return result;
+	public async stopLeavingNetwork(): Promise<boolean> {
+		if (
+			this._currentLearnMode !== LearnModeIntent.LegacyInclusionExclusion
+			// FIXME: ^ only for actual exclusion
+			&& this._currentLearnMode
+				!== LearnModeIntent.LegacyNetworkWideExclusion
+			&& this._currentLearnMode !== LearnModeIntent.DirectExclusion
+			&& this._currentLearnMode !== LearnModeIntent.NetworkWideExclusion
+		) {
+			return false;
+		}
+
+		try {
+			const result = await this.driver.sendMessage<
+				Message & SuccessIndicator
+			>(
+				new SetLearnModeRequest({
+					// TODO: We should be using .Stop here for the non-legacy
+					// inclusion/exclusion, but that command results in a
+					// negative response on current firmwares, even though it works.
+					// Using LegacyStop avoids that, but results in an unexpected
+					// LearnModeFailed callback.
+					intent: LearnModeIntent.LegacyStop,
+				}),
+			);
+
+			if (result.isOK()) {
+				this._currentLearnMode = undefined;
+				return true;
 			}
+		} catch (e) {
+			this.driver.controllerLog.print(
+				`Failed to stop leaving a network: ${getErrorMessage(e)}`,
+				"error",
+			);
+		}
 
-			this.emit("firmware update progress", {
-				sentFragments: numFragments,
-				totalFragments: numFragments,
-				progress: 100,
+		return false;
+	}
+
+	/**
+	 * Is called when a RemoveNode request is received from the controller.
+	 * Handles and controls the exclusion process.
+	 */
+	private async handleLearnModeCallback(
+		msg: SetLearnModeCallback,
+	): Promise<boolean> {
+		// not sure what to do with this message, we're not in learn mode
+		if (this._currentLearnMode == undefined) return false;
+
+		// FIXME: Reset security manager on successful join or leave
+
+		const wasJoining = this._currentLearnMode === LearnModeIntent.Inclusion
+			|| this._currentLearnMode === LearnModeIntent.SmartStart
+			|| this._currentLearnMode
+				=== LearnModeIntent.LegacyNetworkWideInclusion
+			|| (this._currentLearnMode
+					=== LearnModeIntent.LegacyInclusionExclusion
+				// TODO: Secondary controller may also use this to accept controller shift
+				// Figure out how to detect that.
+				&& this.role === ControllerRole.Primary);
+		const wasLeaving =
+			this._currentLearnMode === LearnModeIntent.DirectExclusion
+			|| this._currentLearnMode
+				=== LearnModeIntent.NetworkWideExclusion
+			|| this._currentLearnMode
+				=== LearnModeIntent.LegacyNetworkWideExclusion
+			|| (this._currentLearnMode
+					=== LearnModeIntent.LegacyInclusionExclusion
+				&& this.role !== ControllerRole.Primary);
+
+		if (msg.status === LearnModeStatus.Started) {
+			// cool, cool, cool...
+			return true;
+		} else if (msg.status === LearnModeStatus.Failed) {
+			if (wasJoining) {
+				this._currentLearnMode = undefined;
+				this._joinNetworkOptions = undefined;
+				this.emit("joining network failed");
+				return true;
+			} else if (wasLeaving) {
+				this._currentLearnMode = undefined;
+				this.emit("leaving network failed");
+				return true;
+			}
+		} else if (
+			msg.status === LearnModeStatus.Completed
+			|| (this._currentLearnMode >= LearnModeIntent.Inclusion
+				&& msg.status === LearnModeStatus.ProtocolDone)
+		) {
+			if (wasJoining) {
+				this._currentLearnMode = undefined;
+				this.driver["_securityManager"] = undefined;
+				this.driver["_securityManager2"] = await SecurityManager2
+					.create();
+				this.driver["_securityManagerLR"] = await SecurityManager2
+					.create();
+				this._nodes.clear();
+
+				process.nextTick(() => this.afterJoiningNetwork().catch(noop));
+				return true;
+			} else if (wasLeaving) {
+				this._currentLearnMode = undefined;
+				this.emit("network left");
+				return true;
+			}
+		}
+
+		// not sure what to do with this message
+		return false;
+	}
+
+	private async expectSecurityBootstrapS0(
+		bootstrappingNode: ZWaveNode,
+	): Promise<SecurityBootstrapFailure | undefined> {
+		// When bootstrapping with S0, no other keys are granted
+		for (const secClass of securityClassOrder) {
+			if (secClass !== SecurityClass.S0_Legacy) {
+				bootstrappingNode.securityClasses.set(secClass, false);
+			}
+		}
+
+		const unGrantSecurityClass = () => {
+			this.driver["_securityManager"] = undefined;
+			bootstrappingNode.securityClasses.set(
+				SecurityClass.S0_Legacy,
+				false,
+			);
+		};
+
+		const abortTimeout = () => {
+			this.driver.controllerLog.logNode(bootstrappingNode.id, {
+				message:
+					`Security S0 bootstrapping failed: a secure inclusion timer has elapsed`,
+				level: "warn",
 			});
 
-			// Enable the image
-			await this.firmwareUpdateNVMSetNewImage();
+			unGrantSecurityClass();
+			return SecurityBootstrapFailure.Timeout;
+		};
 
-			this.driver.controllerLog.print("Firmware update succeeded");
+		try {
+			const api = bootstrappingNode.commandClasses.Security;
 
-			const result: ControllerFirmwareUpdateResult = {
-				success: true,
-				status: ControllerFirmwareUpdateStatus.OK,
-			};
-			this.emit("firmware update finished", result);
+			// For the first part of the bootstrapping, a temporary key needs to be used
+			this.driver["_securityManager"] = new SecurityManager({
+				ownNodeId: this._ownNodeId!,
+				networkKey: new Uint8Array(16).fill(0),
+				nonceTimeout: this.driver.options.timeouts.nonce,
+			});
+
+			// Report the supported schemes
+			await api.reportSecurityScheme(false);
+
+			// Expect a NonceGet within 10 seconds
+			let nonceGet = await this.driver.waitForCommand<SecurityCCNonceGet>(
+				(cc) => cc instanceof SecurityCCNonceGet,
+				10000,
+			).catch(() => "timeout" as const);
+			if (nonceGet === "timeout") return abortTimeout();
+
+			// Send nonce
+			await api.sendNonce();
+
+			// Expect NetworkKeySet within 10 seconds
+			const networkKeySet = await this.driver.waitForCommand<
+				SecurityCCNetworkKeySet
+			>(
+				(cc) => cc instanceof SecurityCCNetworkKeySet,
+				10000,
+			).catch(() => "timeout" as const);
+			if (networkKeySet === "timeout") return abortTimeout();
+
+			// Now that the key is known, we can create the real security manager
+			this.driver["_securityManager"] = new SecurityManager({
+				ownNodeId: this._ownNodeId!,
+				networkKey: networkKeySet.networkKey,
+				nonceTimeout: this.driver.options.timeouts.nonce,
+			});
+
+			// Request a new nonce to respond, which should be answered within 10 seconds
+			let nonce = await api.withOptions({ reportTimeoutMs: 10000 })
+				.getNonce();
+			if (!nonce) return abortTimeout();
+
+			// Verify the key
+			await api.verifyNetworkKey();
+
+			// We are a controller, so continue with scheme inherit
+
+			// Expect a NonceGet within 10 seconds
+			nonceGet = await this.driver.waitForCommand<SecurityCCNonceGet>(
+				(cc) => cc instanceof SecurityCCNonceGet,
+				10000,
+			).catch(() => "timeout" as const);
+			if (nonceGet === "timeout") return abortTimeout();
+
+			// Send nonce
+			await api.sendNonce();
+
+			// Expect SchemeInherit within 10 seconds
+			const schemeInherit = await this.driver.waitForCommand<
+				SecurityCCSchemeInherit
+			>(
+				(cc) => cc instanceof SecurityCCSchemeInherit,
+				10000,
+			).catch(() => "timeout" as const);
+			if (schemeInherit === "timeout") return abortTimeout();
+
+			// Request a new nonce to respond, which should be answered within 10 seconds
+			nonce = await api.withOptions({ reportTimeoutMs: 10000 })
+				.getNonce();
+			if (!nonce) return abortTimeout();
+
+			// Report the supported schemes. This isn't technically correct, but since
+			// S0 won't get any extensions, we can just report the default scheme again
+			await api.reportSecurityScheme(true);
+
+			// Remember that the S0 key was granted
+			bootstrappingNode.securityClasses.set(
+				SecurityClass.S0_Legacy,
+				true,
+			);
+
+			// Store the key
+			this.driver.cacheSet(
+				cacheKeys.controller.securityKeys(SecurityClass.S0_Legacy),
+				networkKeySet.networkKey,
+			);
+
+			this.driver.driverLog.print(
+				`Security S0 bootstrapping successful`,
+			);
+
+			// success 🎉
+		} catch (e) {
+			let errorMessage = `Security S0 bootstrapping failed`;
+			let result = SecurityBootstrapFailure.Unknown;
+			if (!isZWaveError(e)) {
+				errorMessage += `: ${e as any}`;
+			} else if (e.code === ZWaveErrorCodes.Controller_MessageExpired) {
+				errorMessage += ": a secure inclusion timer has elapsed.";
+				result = SecurityBootstrapFailure.Timeout;
+			} else if (
+				e.code !== ZWaveErrorCodes.Controller_MessageDropped
+				&& e.code !== ZWaveErrorCodes.Controller_NodeTimeout
+			) {
+				errorMessage += `: ${e.message}`;
+			}
+			this.driver.controllerLog.logNode(
+				bootstrappingNode.id,
+				errorMessage,
+				"warn",
+			);
+			unGrantSecurityClass();
+
 			return result;
-		} finally {
-			this._firmwareUpdateInProgress = false;
-			if (turnedRadioOff) await this.toggleRF(true);
 		}
 	}
 
-	private async firmwareUpdateOTW700(
-		data: Buffer,
-	): Promise<ControllerFirmwareUpdateResult> {
-		this._firmwareUpdateInProgress = true;
-		let destroy = false;
+	private async expectSecurityBootstrapS2(
+		bootstrappingNode: ZWaveNode,
+		requested: InclusionGrant,
+		userCallbacks: JoinNetworkUserCallbacks | undefined =
+			this.driver.options.joinNetworkUserCallbacks,
+	): Promise<
+		SecurityBootstrapFailure | undefined
+	> {
+		const api = bootstrappingNode.commandClasses["Security 2"]
+			.withOptions({
+				// Do not wait for Nonce Reports after SET-type commands.
+				// Timing is critical here
+				s2VerifyDelivery: false,
+			});
+
+		const unGrantSecurityClasses = () => {
+			for (const secClass of securityClassOrder) {
+				bootstrappingNode.securityClasses.set(secClass, false);
+			}
+		};
+
+		// FIXME: Abstract this out so it can be reused as primary and secondary
+		const securityManager = isLongRangeNodeId(this._ownNodeId!)
+			? this.driver.securityManagerLR
+			: this.driver.securityManager2;
+
+		if (!securityManager) {
+			// This should not happen when joining a network.
+			unGrantSecurityClasses();
+			return SecurityBootstrapFailure.NoKeysConfigured;
+		}
+
+		const receivedKeys = new Map<SecurityClass, BytesView>();
+
+		const deleteTempKey = () => {
+			// Whatever happens, no further communication needs the temporary key
+			securityManager.deleteNonce(bootstrappingNode.id);
+			securityManager.tempKeys.delete(bootstrappingNode.id);
+		};
+
+		let dskHidden = false;
+		const applicationHideDSK = () => {
+			if (dskHidden) return;
+			dskHidden = true;
+			try {
+				userCallbacks?.done();
+			} catch {
+				// ignore application-level errors
+			}
+		};
+
+		const abort = async (failType?: KEXFailType): Promise<void> => {
+			applicationHideDSK();
+			if (failType != undefined) {
+				try {
+					await api.abortKeyExchange(failType);
+				} catch {
+					// ignore
+				}
+			}
+			// Un-grant S2 security classes we might have granted
+			unGrantSecurityClasses();
+			deleteTempKey();
+		};
+
+		const abortTimeout = async () => {
+			this.driver.controllerLog.logNode(bootstrappingNode.id, {
+				message:
+					`Security S2 bootstrapping failed: a secure inclusion timer has elapsed`,
+				level: "warn",
+			});
+
+			await abort();
+			return SecurityBootstrapFailure.Timeout;
+		};
+
+		const abortCanceled = async () => {
+			this.driver.controllerLog.logNode(bootstrappingNode.id, {
+				message:
+					`The including node canceled the Security S2 bootstrapping.`,
+				direction: "inbound",
+				level: "warn",
+			});
+			await abort();
+			return SecurityBootstrapFailure.NodeCanceled;
+		};
 
 		try {
-			if (!this.driver.isInBootloader()) {
-				await this.driver.enterBootloader();
+			// Send with our desired keys
+			await api.requestKeys({
+				requestedKeys: requested.securityClasses,
+				requestCSA: false,
+				supportedECDHProfiles: [ECDHProfiles.Curve25519],
+				supportedKEXSchemes: [KEXSchemes.KEXScheme1],
+			});
+
+			// Wait for including node to grant keys
+			const kexSet = await this.driver.waitForCommand<
+				Security2CCKEXSet | Security2CCKEXFail
+			>(
+				(cc) =>
+					cc instanceof Security2CCKEXSet
+					|| cc instanceof Security2CCKEXFail,
+				inclusionTimeouts.TB2,
+			).catch(() => "timeout" as const);
+
+			if (kexSet === "timeout") return abortTimeout();
+			if (kexSet instanceof Security2CCKEXFail) {
+				return abortCanceled();
 			}
 
-			// Start the update process
-			this.driver.controllerLog.print("Beginning firmware upload");
-			await this.driver.bootloader.beginUpload();
-
-			// Wait for the bootloader to accept fragments
-			try {
-				await this.driver.waitForBootloaderChunk(
-					(c) =>
-						c.type === BootloaderChunkType.Message
-						&& c.message === "begin upload",
-					5000,
-				);
-				await this.driver.waitForBootloaderChunk(
-					(c) =>
-						c.type === BootloaderChunkType.FlowControl
-						&& c.command === XModemMessageHeaders.C,
-					1000,
-				);
-			} catch {
-				this.driver.controllerLog.print(
-					"OTW update failed: Expected response not received from the bootloader",
-					"error",
-				);
-				const result: ControllerFirmwareUpdateResult = {
-					success: false,
-					status: ControllerFirmwareUpdateStatus.Error_Timeout,
-				};
-				this.emit("firmware update finished", result);
-				return result;
-			}
-
-			const BLOCK_SIZE = 128;
-			if (data.length % BLOCK_SIZE !== 0) {
-				// Pad the data to a multiple of BLOCK_SIZE
-				data = Buffer.concat([
-					data,
-					Buffer.alloc(BLOCK_SIZE - (data.length % BLOCK_SIZE), 0xff),
-				]);
-			}
-			const numFragments = Math.ceil(data.length / BLOCK_SIZE);
-
-			let aborted = false;
-
-			transfer: for (
-				let fragment = 1;
-				fragment <= numFragments;
-				fragment++
+			// Validate the command
+			// Echo flag must be false
+			if (kexSet.echo) {
+				this.driver.controllerLog.logNode(bootstrappingNode.id, {
+					message:
+						`Security S2 bootstrapping failed: KEX Set unexpectedly has the echo flag set.`,
+					level: "warn",
+				});
+				await abort(KEXFailType.NoVerify);
+				return SecurityBootstrapFailure.ParameterMismatch;
+			} else if (
+				kexSet.selectedKEXScheme !== KEXSchemes.KEXScheme1
 			) {
-				const fragmentData = data.slice(
-					(fragment - 1) * BLOCK_SIZE,
-					fragment * BLOCK_SIZE,
-				);
-
-				retry: for (let retry = 0; retry < 3; retry++) {
-					await this.driver.bootloader.uploadFragment(
-						fragment,
-						fragmentData,
-					);
-					let result: BootloaderChunk & {
-						type: BootloaderChunkType.FlowControl;
-					};
-					try {
-						result = await this.driver.waitForBootloaderChunk(
-							(c) => c.type === BootloaderChunkType.FlowControl,
-							1000,
-						);
-					} catch (e) {
-						this.driver.controllerLog.print(
-							"OTW update failed: The bootloader did not acknowledge the start of transfer.",
-							"error",
-						);
-
-						const result: ControllerFirmwareUpdateResult = {
-							success: false,
-							status:
-								ControllerFirmwareUpdateStatus.Error_Timeout,
-						};
-						this.emit("firmware update finished", result);
-						return result;
-					}
-
-					switch (result.command) {
-						case XModemMessageHeaders.ACK: {
-							// The fragment was accepted
-							const progress: ControllerFirmwareUpdateProgress = {
-								sentFragments: fragment,
-								totalFragments: numFragments,
-								progress: roundTo(
-									(fragment / numFragments) * 100,
-									2,
-								),
-							};
-							this.emit("firmware update progress", progress);
-
-							// we've transmitted at least one fragment, so we need to destroy the driver afterwards
-							destroy = true;
-
-							continue transfer;
-						}
-						case XModemMessageHeaders.NAK:
-							// The fragment was rejected, try again
-							continue retry;
-						case XModemMessageHeaders.CAN:
-							// The bootloader aborted the update. We'll receive the reason afterwards as a message
-							aborted = true;
-							break transfer;
-					}
-				}
-
-				this.driver.controllerLog.print(
-					"OTW update failed: Maximum retry attempts reached",
-					"error",
-				);
-				const result: ControllerFirmwareUpdateResult = {
-					success: false,
-					status:
-						ControllerFirmwareUpdateStatus.Error_RetryLimitReached,
-				};
-				this.emit("firmware update finished", result);
-				return result;
+				this.driver.controllerLog.logNode(bootstrappingNode.id, {
+					message:
+						`Security S2 bootstrapping failed: Unsupported key exchange scheme.`,
+					level: "warn",
+				});
+				await abort(KEXFailType.NoSupportedScheme);
+				return SecurityBootstrapFailure.ParameterMismatch;
+			} else if (
+				kexSet.selectedECDHProfile !== ECDHProfiles.Curve25519
+			) {
+				this.driver.controllerLog.logNode(bootstrappingNode.id, {
+					message:
+						`Security S2 bootstrapping failed: Unsupported ECDH profile.`,
+					level: "warn",
+				});
+				await abort(KEXFailType.NoSupportedCurve);
+				return SecurityBootstrapFailure.ParameterMismatch;
+			} else if (kexSet.permitCSA !== false) {
+				// We do not support CSA at the moment, so it is never requested.
+				this.driver.controllerLog.logNode(bootstrappingNode.id, {
+					message:
+						`Security S2 bootstrapping failed: CSA granted but not requested.`,
+					level: "warn",
+				});
+				await abort(KEXFailType.BootstrappingCanceled);
+				return SecurityBootstrapFailure.ParameterMismatch;
 			}
 
-			if (aborted) {
-				// wait for the reason to craft a good error message
-				const error = await this.driver
-					.waitForBootloaderChunk<
-						BootloaderChunk & { type: BootloaderChunkType.Message }
-					>(
-						(c) =>
-							c.type === BootloaderChunkType.Message
-							&& c.message.includes("error 0x"),
-						1000,
-					)
-					.catch(() => undefined);
+			const matchingKeys = kexSet.grantedKeys.filter((k) =>
+				securityClassOrder.includes(k as any)
+				&& requested.securityClasses.includes(k)
+			);
+			if (!matchingKeys.length) {
+				this.driver.controllerLog.logNode(bootstrappingNode.id, {
+					message:
+						`Security S2 bootstrapping failed: None of the requested security classes are granted.`,
+					level: "warn",
+				});
+				await abort(KEXFailType.NoKeyMatch);
+				return SecurityBootstrapFailure.ParameterMismatch;
+			}
 
-				// wait for the menu screen so it doesn't show up in logs
-				await this.driver
-					.waitForBootloaderChunk(
-						(c) => c.type === BootloaderChunkType.Menu,
-						1000,
-					)
-					.catch(() => undefined);
+			const highestGranted = getHighestSecurityClass(matchingKeys);
+			const requiresAuthentication =
+				highestGranted === SecurityClass.S2_AccessControl
+				|| highestGranted === SecurityClass.S2_Authenticated;
 
-				let message = `OTW update was aborted by the bootloader.`;
-				if (error) {
-					message += ` ${error.message}`;
-					// TODO: parse error code
-				}
-				this.driver.controllerLog.print(message, "error");
+			// If authentication is required, use the (static) authenticated ECDH key pair,
+			// otherwise generate a new one
+			const keyPair = requiresAuthentication
+				? await this.driver.getLearnModeAuthenticatedKeyPair()
+				: await generateECDHKeyPair();
+			const transmittedPublicKey = Bytes.from(keyPair.publicKey);
+			if (requiresAuthentication) {
+				// Authentication requires obfuscating the public key
+				transmittedPublicKey.writeUInt16BE(0x0000, 0);
 
-				const result: ControllerFirmwareUpdateResult = {
-					success: false,
-					status: ControllerFirmwareUpdateStatus.Error_Aborted,
-				};
-				this.emit("firmware update finished", result);
-				return result;
-			} else {
-				// We're done, send EOT and wait for the menu screen
-				await this.driver.bootloader.finishUpload();
+				// Show the DSK to the user
+				const dsk = dskToString(keyPair.publicKey.subarray(0, 16));
 				try {
-					await this.driver.waitForBootloaderChunk(
-						(c) =>
-							c.type === BootloaderChunkType.Message
-							&& c.message.includes("upload complete"),
-						1000,
-					);
-					await this.driver.waitForBootloaderChunk(
-						(c) => c.type === BootloaderChunkType.Menu,
-						1000,
-					);
-				} catch (e) {
-					this.driver.controllerLog.print(
-						"OTW update failed: The bootloader did not acknowledge the end of transfer.",
-						"error",
-					);
-					const result: ControllerFirmwareUpdateResult = {
-						success: false,
-						status: ControllerFirmwareUpdateStatus.Error_Timeout,
-					};
-					this.emit("firmware update finished", result);
-					return result;
+					userCallbacks?.showDSK(dsk);
+				} catch {
+					// ignore application-level errors
+				}
+			}
+			await api.sendPublicKey(transmittedPublicKey, false);
+
+			// Wait for including node to send its public key
+			const pubKeyReport = await this.driver.waitForCommand<
+				Security2CCPublicKeyReport | Security2CCKEXFail
+			>(
+				(cc) =>
+					cc instanceof Security2CCPublicKeyReport
+					|| cc instanceof Security2CCKEXFail,
+				inclusionTimeouts.TB3,
+			).catch(() => "timeout" as const);
+
+			if (pubKeyReport === "timeout") return abortTimeout();
+			if (pubKeyReport instanceof Security2CCKEXFail) {
+				return abortCanceled();
+			}
+
+			const includingNodePubKey = pubKeyReport.publicKey;
+			const sharedSecret = await deriveSharedECDHSecret({
+				publicKey: includingNodePubKey,
+				privateKey: keyPair.privateKey,
+			});
+
+			// Derive temporary key from ECDH key pair - this will allow us to receive the node's KEX SET commands
+			const tempKeys = await deriveTempKeys(
+				await computePRK(
+					sharedSecret,
+					includingNodePubKey,
+					keyPair.publicKey,
+				),
+			);
+			securityManager.deleteNonce(bootstrappingNode.id);
+			securityManager.tempKeys.set(bootstrappingNode.id, {
+				keyCCM: tempKeys.tempKeyCCM,
+				personalizationString: tempKeys.tempPersonalizationString,
+			});
+
+			// Wait for the confirmation of the requested keys and
+			// retransmit the KEXSet echo every 10 seconds until a response is
+			// received or the process timed out.
+			const confirmKeysStartTime = Date.now();
+			let kexReportEcho:
+				| Security2CCKEXReport
+				| Security2CCKEXFail
+				| "timeout"
+				| undefined;
+			for (let i = 0; i <= 25; i++) {
+				try {
+					kexReportEcho = await api.withOptions({
+						reportTimeoutMs: 10000,
+					}).confirmGrantedKeys({
+						grantedKeys: kexSet.grantedKeys,
+						permitCSA: kexSet.permitCSA,
+						selectedECDHProfile: kexSet.selectedECDHProfile,
+						selectedKEXScheme: kexSet.selectedKEXScheme,
+						_reserved: kexSet._reserved,
+					});
+				} catch {
+					// ignore
+				}
+				if (kexReportEcho != undefined) break;
+				if (Date.now() - confirmKeysStartTime > 240000) break;
+			}
+
+			if (!kexReportEcho || kexReportEcho === "timeout") {
+				return abortTimeout();
+			} else if (kexReportEcho instanceof Security2CCKEXFail) {
+				return abortCanceled();
+			}
+
+			// The application no longer needs to show the DSK
+			applicationHideDSK();
+
+			// Validate the response
+			if (!kexReportEcho.echo) {
+				this.driver.controllerLog.logNode(bootstrappingNode.id, {
+					message:
+						`Security S2 bootstrapping failed: KEXReport received without echo flag`,
+					direction: "inbound",
+					level: "warn",
+				});
+				await abort(KEXFailType.WrongSecurityLevel);
+				return SecurityBootstrapFailure.NodeCanceled;
+			} else if (kexReportEcho.requestCSA !== false) {
+				// We don't request CSA
+				this.driver.controllerLog.logNode(bootstrappingNode.id, {
+					message:
+						`Security S2 bootstrapping failed: Invalid KEXReport received`,
+					level: "warn",
+				});
+				await abort(KEXFailType.WrongSecurityLevel);
+				return SecurityBootstrapFailure.NodeCanceled;
+			} else if (kexReportEcho._reserved !== 0) {
+				this.driver.controllerLog.logNode(bootstrappingNode.id, {
+					message:
+						`Security S2 bootstrapping failed: Invalid KEXReport received`,
+					direction: "inbound",
+					level: "warn",
+				});
+				await abort(KEXFailType.WrongSecurityLevel);
+				return SecurityBootstrapFailure.NodeCanceled;
+			} else if (
+				!kexReportEcho.isEncapsulatedWith(
+					CommandClasses["Security 2"],
+					Security2Command.MessageEncapsulation,
+				)
+			) {
+				this.driver.controllerLog.logNode(bootstrappingNode.id, {
+					message:
+						`Security S2 bootstrapping failed: Command received without encryption`,
+					direction: "inbound",
+					level: "warn",
+				});
+				await abort(KEXFailType.WrongSecurityLevel);
+				return SecurityBootstrapFailure.S2WrongSecurityLevel;
+			} else if (
+				kexReportEcho.requestedKeys.length
+					!== requested.securityClasses.length
+				|| !kexReportEcho.requestedKeys.every((k) =>
+					requested.securityClasses.includes(k)
+				)
+			) {
+				this.driver.controllerLog.logNode(bootstrappingNode.id, {
+					message:
+						`Security S2 bootstrapping failed: Granted key mismatch.`,
+					level: "warn",
+				});
+				await abort(KEXFailType.WrongSecurityLevel);
+				return SecurityBootstrapFailure.S2WrongSecurityLevel;
+			}
+
+			for (const key of kexSet.grantedKeys) {
+				// Request network key and wait for including node to respond
+				const keyReportPromise = this.driver.waitForCommand<
+					Security2CCNetworkKeyReport | Security2CCKEXFail
+				>(
+					(cc) =>
+						cc instanceof Security2CCNetworkKeyReport
+						|| cc instanceof Security2CCKEXFail,
+					inclusionTimeouts.TB4,
+				).catch(() => "timeout" as const);
+
+				await api.requestNetworkKey(key);
+				const keyReport = await keyReportPromise;
+
+				if (keyReport === "timeout") return abortTimeout();
+				if (keyReport instanceof Security2CCKEXFail) {
+					return abortCanceled();
+				}
+
+				if (
+					!keyReport.isEncapsulatedWith(
+						CommandClasses["Security 2"],
+						Security2Command.MessageEncapsulation,
+					)
+				) {
+					this.driver.controllerLog.logNode(bootstrappingNode.id, {
+						message:
+							`Security S2 bootstrapping failed: Command received without encryption`,
+						direction: "inbound",
+						level: "warn",
+					});
+					await abort(KEXFailType.WrongSecurityLevel);
+					return SecurityBootstrapFailure.S2WrongSecurityLevel;
+				}
+
+				// Ensure it was received encrypted with the temporary key
+				if (
+					!securityManager.hasUsedSecurityClass(
+						bootstrappingNode.id,
+						SecurityClass.Temporary,
+					)
+				) {
+					this.driver.controllerLog.logNode(bootstrappingNode.id, {
+						message:
+							`Security S2 bootstrapping failed: Node used wrong key to communicate.`,
+						level: "warn",
+					});
+					await abort(KEXFailType.WrongSecurityLevel);
+					return SecurityBootstrapFailure.S2WrongSecurityLevel;
+				}
+
+				const securityClass = keyReport.grantedKey;
+				if (securityClass !== key) {
+					// and that the granted key is the requested key
+					this.driver.controllerLog.logNode(bootstrappingNode.id, {
+						message:
+							`Security S2 bootstrapping failed: Received key for wrong security class`,
+						direction: "inbound",
+						level: "warn",
+					});
+					await abort(KEXFailType.DifferentKey);
+					return SecurityBootstrapFailure.ParameterMismatch;
+				}
+
+				// Store the network key
+				receivedKeys.set(securityClass, keyReport.networkKey);
+				await securityManager.setKey(
+					securityClass,
+					keyReport.networkKey,
+				);
+				if (securityClass === SecurityClass.S0_Legacy) {
+					// TODO: This is awkward to have here
+					this.driver["_securityManager"] = new SecurityManager({
+						ownNodeId: this._ownNodeId!,
+						networkKey: keyReport.networkKey,
+						nonceTimeout: this.driver.options.timeouts.nonce,
+					});
+				}
+
+				// Force nonce synchronization, then verify the network key
+				securityManager.deleteNonce(bootstrappingNode.id);
+				await api.withOptions({
+					s2OverrideSecurityClass: securityClass,
+				}).verifyNetworkKey();
+
+				// Force nonce synchronization again for the temporary key
+				securityManager.deleteNonce(bootstrappingNode.id);
+
+				// Wait for including node to send its public key
+				const transferEnd = await this.driver.waitForCommand<
+					Security2CCTransferEnd | Security2CCKEXFail
+				>(
+					(cc) =>
+						cc instanceof Security2CCTransferEnd
+						|| cc instanceof Security2CCKEXFail,
+					inclusionTimeouts.TB5,
+				).catch(() => "timeout" as const);
+
+				if (transferEnd === "timeout") return abortTimeout();
+				if (transferEnd instanceof Security2CCKEXFail) {
+					return abortCanceled();
+				}
+
+				if (
+					!keyReport.isEncapsulatedWith(
+						CommandClasses["Security 2"],
+						Security2Command.MessageEncapsulation,
+					)
+				) {
+					this.driver.controllerLog.logNode(bootstrappingNode.id, {
+						message:
+							`Security S2 bootstrapping failed: Command received without encryption`,
+						direction: "inbound",
+						level: "warn",
+					});
+					await abort(KEXFailType.WrongSecurityLevel);
+					return SecurityBootstrapFailure.S2WrongSecurityLevel;
+				} else if (
+					!transferEnd.keyVerified || transferEnd.keyRequestComplete
+				) {
+					this.driver.controllerLog.logNode(bootstrappingNode.id, {
+						message:
+							`Security S2 bootstrapping failed: Invalid TransferEnd received`,
+						direction: "inbound",
+						level: "warn",
+					});
+					await abort(KEXFailType.WrongSecurityLevel);
+					return SecurityBootstrapFailure.NodeCanceled;
 				}
 			}
 
-			this.driver.controllerLog.print("Firmware update succeeded");
+			// Confirm end of bootstrapping
+			await api.endKeyExchange();
 
-			const result: ControllerFirmwareUpdateResult = {
-				success: true,
-				status: ControllerFirmwareUpdateStatus.OK,
-			};
-			this.emit("firmware update finished", result);
+			// Remember all security classes we were granted
+			for (const securityClass of securityClassOrder) {
+				bootstrappingNode.securityClasses.set(
+					securityClass,
+					kexSet.grantedKeys.includes(securityClass),
+				);
+			}
+			// And store the keys
+			for (const [secClass, key] of receivedKeys) {
+				this.driver.cacheSet(
+					cacheKeys.controller.securityKeys(secClass),
+					key,
+				);
+			}
+
+			this.driver.driverLog.print(
+				`Security S2 bootstrapping successful with these security classes:${
+					[
+						...bootstrappingNode.securityClasses.entries(),
+					]
+						.filter(([, v]) => v)
+						.map(([k]) =>
+							`\n· ${getEnumMemberName(SecurityClass, k)}`
+						)
+						.join("")
+				}`,
+			);
+
+			// success 🎉
+		} catch (e) {
+			let errorMessage =
+				`Security S2 bootstrapping failed, no S2 security classes were granted`;
+			let result = SecurityBootstrapFailure.Unknown;
+			if (!isZWaveError(e)) {
+				errorMessage += `: ${e as any}`;
+			} else if (e.code === ZWaveErrorCodes.Controller_MessageExpired) {
+				errorMessage += ": a secure inclusion timer has elapsed.";
+				result = SecurityBootstrapFailure.Timeout;
+			} else if (
+				e.code !== ZWaveErrorCodes.Controller_MessageDropped
+				&& e.code !== ZWaveErrorCodes.Controller_NodeTimeout
+			) {
+				errorMessage += `: ${e.message}`;
+			}
+			this.driver.controllerLog.logNode(
+				bootstrappingNode.id,
+				errorMessage,
+				"warn",
+			);
+			// Remember that we were NOT granted any S2 security classes
+			unGrantSecurityClasses();
+			bootstrappingNode.removeCC(CommandClasses["Security 2"]);
+
 			return result;
 		} finally {
-			await this.driver.leaveBootloader(destroy);
-			this._firmwareUpdateInProgress = false;
+			// Whatever happens, no further communication needs the temporary key
+			deleteTempKey();
 		}
+	}
+
+	private async afterJoiningNetwork(): Promise<void> {
+		this.driver.driverLog.print("waiting for security bootstrapping...");
+
+		const bootstrapInitStart = Date.now();
+		const supportedCCs = determineNIF().supportedCCs;
+		const supportsS0 = supportedCCs.includes(CommandClasses.Security);
+		const supportsS2 = supportedCCs.includes(CommandClasses["Security 2"]);
+
+		let initTimeout: number;
+		let initPredicate: (cc: CCId) => boolean;
+
+		// KEX Get must be received:
+		// - no later than 10..30 seconds after the inclusion if S0 is supported
+		// - no later than 30 seconds after the inclusion if only S2 is supported
+		//   For simplicity, we wait the full 30s.
+		// SecurityCCSchemeGet must be received no later than 10 seconds
+		//   after the inclusion if S0 is supported
+		if (supportsS0 && supportsS2) {
+			initTimeout = inclusionTimeouts.TB1;
+			initPredicate = (cc) =>
+				cc instanceof SecurityCCSchemeGet
+				|| cc instanceof Security2CCKEXGet;
+		} else if (supportsS2) {
+			initTimeout = inclusionTimeouts.TB1;
+			initPredicate = (cc) => cc instanceof Security2CCKEXGet;
+		} else if (supportsS0) {
+			initTimeout = 10000;
+			initPredicate = (cc) => cc instanceof SecurityCCSchemeGet;
+		} else {
+			initTimeout = 0;
+			initPredicate = () => false;
+		}
+
+		const bootstrapInitPromise = this.driver.waitForCommand<
+			Security2CCKEXGet | SecurityCCSchemeGet
+		>(initPredicate, initTimeout).catch(() => "timeout" as const);
+
+		const identifySelf = async () => {
+			// Update own node ID and other controller flags.
+			await this.identify().catch(noop);
+
+			// Notify applications that we're now part of a new network
+			// The driver will point the databases to the new home ID
+			this.emit("network found", this._homeId!, this._ownNodeId!);
+
+			// Figure out the controller's network role
+			await this.getControllerCapabilities().catch(noop);
+
+			// Create new node instances
+			const { nodeIds } = await this.getSerialApiInitData();
+			await this.initNodes(nodeIds, [], () => Promise.resolve());
+		};
+
+		// Do the self-identification while waiting for the bootstrap init command
+		const [bootstrapInit] = await Promise.all([
+			bootstrapInitPromise,
+			identifySelf(),
+		]);
+
+		if (bootstrapInit === "timeout") {
+			this.driver.controllerLog.print(
+				"No security bootstrapping command received, continuing without encryption...",
+			);
+		} else if (bootstrapInit instanceof SecurityCCSchemeGet) {
+			const nodeId = bootstrapInit.nodeId;
+			const bootstrappingNode = this.nodes.get(nodeId);
+			if (!bootstrappingNode) {
+				this.driver.controllerLog.logNode(nodeId, {
+					message:
+						"Received S2 bootstrap initiation from unknown node, ignoring...",
+					level: "warn",
+				});
+			} else if (Date.now() - bootstrapInitStart > 10000) {
+				// Received too late, S0 bootstrapping must not continue
+				this.driver.controllerLog.print(
+					"Security S0 bootstrapping command received too late, continuing without encryption...",
+				);
+			} else {
+				// We definitely know that the node supports S0
+				bootstrappingNode.addCC(CommandClasses.Security, {
+					secure: true,
+					isSupported: true,
+				});
+
+				this.driver.controllerLog.logNode(nodeId, {
+					message: `Received S0 bootstrap initiation`,
+				});
+
+				const bootstrapResult = await this.expectSecurityBootstrapS0(
+					bootstrappingNode,
+				);
+				if (bootstrapResult !== undefined) {
+					// If there was a failure, mark S0 as not supported
+					bootstrappingNode.removeCC(CommandClasses.Security);
+				}
+			}
+		} else if (bootstrapInit instanceof Security2CCKEXGet) {
+			const nodeId = bootstrapInit.nodeId as number;
+			const bootstrappingNode = this.nodes.get(nodeId);
+			if (!bootstrappingNode) {
+				this.driver.controllerLog.logNode(nodeId, {
+					message:
+						"Received S2 bootstrap initiation from unknown node, ignoring...",
+					level: "warn",
+				});
+			} else {
+				// We definitely know that the node supports S2
+				bootstrappingNode.addCC(CommandClasses["Security 2"], {
+					secure: true,
+					isSupported: true,
+				});
+
+				let grant: InclusionGrant | undefined;
+
+				switch (this._joinNetworkOptions?.strategy) {
+					// case JoinNetworkStrategy.Security_S2: {
+					// 	grant = this._joinNetworkOptions.requested;
+					// 	break;
+					// }
+					// case JoinNetworkStrategy.SmartStart:
+					case JoinNetworkStrategy.Default:
+					default: {
+						// No options given, just request all keys
+						grant = {
+							securityClasses: [...securityClassOrder],
+							clientSideAuth: false,
+						};
+						break;
+					}
+				}
+
+				if (grant) {
+					this.driver.controllerLog.logNode(nodeId, {
+						message:
+							`Received S2 bootstrap initiation, requesting keys: ${
+								grant.securityClasses.map((sc) =>
+									`\n· ${
+										getEnumMemberName(SecurityClass, sc)
+									}\n`
+								).join("")
+							}
+  client-side auth: ${grant.clientSideAuth}`,
+					});
+
+					const bootstrapResult = await this
+						.expectSecurityBootstrapS2(
+							bootstrappingNode,
+							grant,
+							this._joinNetworkOptions?.userCallbacks,
+						);
+					if (bootstrapResult !== undefined) {
+						// If there was a failure, mark S2 as not supported
+						bootstrappingNode.removeCC(
+							CommandClasses["Security 2"],
+						);
+					}
+				}
+			}
+		}
+
+		this._joinNetworkOptions = undefined;
+
+		// Read protocol information of all nodes
+		for (const node of this.nodes.values()) {
+			if (node.isControllerNode) continue;
+			await node["queryProtocolInfo"]();
+		}
+
+		// Notify applications that joining the network is complete
+		this.emit("network joined");
+	}
+
+	private _proprietary: ControllerProprietary | undefined;
+	/** Provides access to hardware-specific Serial API functionality */
+	public get proprietary(): ControllerProprietary {
+		if (!this._proprietary) {
+			this._proprietary = getControllerProprietary(this.driver, this);
+		}
+		return this._proprietary;
+	}
+
+	public destroy(): void {
+		this._nodes.forEach((node) => node.destroy());
+		this._nodes.clear();
+		this.removeAllListeners();
 	}
 }

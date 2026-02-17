@@ -27,7 +27,6 @@
 			"valueSize": 1,
 			"unit": "seconds",
 			"defaultValue": 1,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -45,7 +44,6 @@
 			"label": "Set Meter Report Intervals to Default",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"writeOnly": true,
 			"allowManualEntry": false,
 			"options": [
@@ -67,7 +65,6 @@
 			"minValue": 0,
 			"maxValue": 2678400,
 			"defaultValue": 600,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -83,7 +80,6 @@
 			"minValue": 0,
 			"maxValue": 2678400,
 			"defaultValue": 3600,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -99,7 +95,6 @@
 			"minValue": 0,
 			"maxValue": 2678400,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -115,7 +110,6 @@
 			"minValue": 0,
 			"maxValue": 2678400,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -147,7 +141,6 @@
 			"minValue": 0,
 			"maxValue": 127,
 			"defaultValue": 10,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -164,7 +157,6 @@
 			"label": "Load Status: Change Reports",
 			"valueSize": 1,
 			"defaultValue": 1,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -176,7 +168,7 @@
 					"value": 1
 				},
 				{
-					"label": "Basic Report (manual operation)",
+					"label": "Basic Report (Manual operation)",
 					"value": 2
 				}
 			]
@@ -186,7 +178,6 @@
 			"label": "Load Status: LED Indicator",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -204,7 +195,6 @@
 			"label": "Lock Configuration Parameters",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -220,7 +210,7 @@
 	],
 	"metadata": {
 		"inclusion": "To add the product to the Z-Wave network:\na. Make sure that the Smart Plug has been connected to the power supply.\nb. Set the Z-Wave network main controller into inclusion mode.\nc. Power on.\nd. The LED will blink fast until the inclusion is completed and then the LED will keep turning on or off. Otherwise, the LED will still blink slowly, in which you need to repeat the process from step b",
-		"exclusion": "To remove the product from the Z-Wave network:\na. Insert the Smart Plug to power socket, the LED will follow the status (on or off) of its load’s power level.\nb. Set the Z-Wave network main controller into exclusion mode.\nc. Short press Button 3 times within 1.5 second.\nd. The LED will blink fast until the exclusion is completed, then the LED will keep on blinking slowly. Otherwise, the LED will keep on blink fast for 35 seconds and then follow the status (on or off) of its load status",
+		"exclusion": "To remove the product from the Z-Wave network:\na. Insert the Smart Plug to power socket, the LED will follow the status (on or off) of its load's power level.\nb. Set the Z-Wave network main controller into exclusion mode.\nc. Short press Button 3 times within 1.5 second.\nd. The LED will blink fast until the exclusion is completed, then the LED will keep on blinking slowly. Otherwise, the LED will keep on blink fast for 35 seconds and then follow the status (on or off) of its load status",
 		"reset": "Reset Smart Plug to factory default:\n1. Make sure that the Smart Plug has been connected to the power supply.\n2. Press and hold the Button for 5 seconds.\n3. If holding time is more than one second, the LED will blink faster and faster. If holding time is more than 5 seconds, the LED will be solid for 3 seconds to indicate that the resetting is successful. Otherwise, repeat step 2.\nNote:\nReset to factory will remove Smart Plug from the Z-Wave network. Use this procedure only in the event that the network primary controller missing or otherwise inoperable",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=MarketCertificationFiles/3007/Aibase%20Smart%20Plug%20(Z-Wave)%20User%20Guide.pdf"
 	}

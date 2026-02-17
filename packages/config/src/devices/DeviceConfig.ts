@@ -1,49 +1,65 @@
-import { ZWaveError, ZWaveErrorCodes } from "@zwave-js/core";
+import { configDir } from "#config_dir";
 import {
+	ZWaveError,
+	ZWaveErrorCodes,
+	deflateSync,
+	digest,
+	inflateSync,
+} from "@zwave-js/core";
+import {
+	Bytes,
+	type BytesView,
 	type JSONObject,
+	cloneDeep,
 	enumFilesRecursive,
 	formatId,
+	getenv,
 	num2hex,
 	padVersion,
+	pathExists,
 	pick,
+	readTextFile,
 	stringify,
+	writeTextFile,
 } from "@zwave-js/shared";
+import type {
+	ReadFile,
+	ReadFileSystemInfo,
+	WriteFile,
+} from "@zwave-js/shared/bindings";
 import { isArray, isObject } from "alcalzone-shared/typeguards";
-import * as fs from "fs-extra";
-import { pathExists, readFile, writeFile } from "fs-extra";
 import JSON5 from "json5";
-import { createHash } from "node:crypto";
-import path from "node:path";
-import semver from "semver";
-import { clearTemplateCache, readJsonWithTemplate } from "../JsonTemplate";
-import type { ConfigLogger } from "../Logger";
-import { configDir, externalConfigDir } from "../utils";
-import { hexKeyRegex4Digits, throwInvalidConfig } from "../utils_safe";
+import path from "pathe";
+import semverGt from "semver/functions/gt.js";
+import { clearTemplateCache, readJsonWithTemplate } from "../JsonTemplate.js";
+import type { ConfigLogger } from "../Logger.js";
+import { hexKeyRegex4Digits, throwInvalidConfig } from "../utils_safe.js";
 import {
 	type AssociationConfig,
 	ConditionalAssociationConfig,
-} from "./AssociationConfig";
-import { type CompatConfig, ConditionalCompatConfig } from "./CompatConfig";
-import { evaluateDeep, validateCondition } from "./ConditionalItem";
+} from "./AssociationConfig.js";
+import { type CompatConfig, ConditionalCompatConfig } from "./CompatConfig.js";
+import { evaluateDeep, validateCondition } from "./ConditionalItem.js";
 import {
 	type ConditionalPrimitive,
 	parseConditionalPrimitive,
-} from "./ConditionalPrimitive";
+} from "./ConditionalPrimitive.js";
 import {
 	ConditionalDeviceMetadata,
 	type DeviceMetadata,
-} from "./DeviceMetadata";
+} from "./DeviceMetadata.js";
 import {
 	ConditionalEndpointConfig,
 	type EndpointConfig,
-} from "./EndpointConfig";
+} from "./EndpointConfig.js";
 import {
 	type ConditionalParamInfoMap,
 	type ParamInfoMap,
 	type ParamInformation,
 	parseConditionalParamInformationMap,
-} from "./ParamInformation";
-import type { DeviceID, FirmwareVersionRange } from "./shared";
+} from "./ParamInformation.js";
+import { ConditionalSceneConfig, type SceneConfig } from "./SceneConfig.js";
+import type { DeviceID, FirmwareVersionRange } from "./shared.js";
 
 export interface DeviceConfigIndexEntry {
 	manufacturerId: string;
@@ -84,13 +100,14 @@ export type DeviceConfigIndex = DeviceConfigIndexEntry[];
 export type FulltextDeviceConfigIndex = FulltextDeviceConfigIndexEntry[];
 
 async function hasChangedDeviceFiles(
+	fs: ReadFileSystemInfo,
 	devicesRoot: string,
 	dir: string,
 	lastChange: Date,
 ): Promise<boolean> {
 	// Check if there are any files BUT index.json that were changed
 	// or directories that were modified
-	const filesAndDirs = await fs.readdir(dir);
+	const filesAndDirs = await fs.readDir(dir);
 	for (const f of filesAndDirs) {
 		const fullPath = path.join(dir, f);
 
@@ -104,7 +121,12 @@ async function hasChangedDeviceFiles(
 		} else if (stat.isDirectory()) {
 			// we need to go deeper!
 			if (
-				await hasChangedDeviceFiles(devicesRoot, fullPath, lastChange)
+				await hasChangedDeviceFiles(
+					fs,
+					devicesRoot,
+					fullPath,
+					lastChange,
+				)
 			) {
 				return true;
 			}
@@ -118,6 +140,7 @@ async function hasChangedDeviceFiles(
  * Does not update the index itself.
  */
 async function generateIndex<T extends Record<string, unknown>>(
+	fs: ReadFileSystemInfo & ReadFile,
 	devicesDir: string,
 	isEmbedded: boolean,
 	extractIndexEntries: (config: DeviceConfig) => T[],
@@ -127,6 +150,7 @@ async function generateIndex<T extends Record<string, unknown>>(
 
 	clearTemplateCache();
 	const configFiles = await enumFilesRecursive(
+		fs,
 		devicesDir,
 		(file) =>
 			file.endsWith(".json")
@@ -146,11 +170,16 @@ async function generateIndex<T extends Record<string, unknown>>(
 			.replaceAll("\\", "/");
 		// Try parsing the file
 		try {
-			const config = await DeviceConfig.from(file, isEmbedded, {
-				rootDir: devicesDir,
-				fallbackDirs,
-				relative: true,
-			});
+			const config = await DeviceConfig.from(
+				fs,
+				file,
+				isEmbedded,
+				{
+					rootDir: devicesDir,
+					fallbackDirs,
+					relative: true,
+				},
+			);
 			// Add the file to the index
 			index.push(
 				...extractIndexEntries(config).map((entry) => {
@@ -171,7 +200,7 @@ async function generateIndex<T extends Record<string, unknown>>(
 			}`;
 			// Crash hard during tests, just print an error when in production systems.
 			// A user could have changed a config file
-			if (process.env.NODE_ENV === "test" || !!process.env.CI) {
+			if (process.env.NODE_ENV === "test" || !!getenv("CI")) {
 				throw new ZWaveError(message, ZWaveErrorCodes.Config_Invalid);
 			} else {
 				logger?.print(message, "error");
@@ -183,19 +212,20 @@ async function generateIndex<T extends Record<string, unknown>>(
 }
 
 async function loadDeviceIndexShared<T extends Record<string, unknown>>(
+	fs: ReadFileSystemInfo & ReadFile & WriteFile,
 	devicesDir: string,
 	indexPath: string,
 	extractIndexEntries: (config: DeviceConfig) => T[],
 	logger?: ConfigLogger,
 ): Promise<(T & { filename: string })[]> {
 	// The index file needs to be regenerated if it does not exist
-	let needsUpdate = !(await pathExists(indexPath));
+	let needsUpdate = !(await pathExists(fs, indexPath));
 	let index: (T & { filename: string })[] | undefined;
 	let mtimeIndex: Date | undefined;
 	// ...or if cannot be parsed
 	if (!needsUpdate) {
 		try {
-			const fileContents = await readFile(indexPath, "utf8");
+			const fileContents = await readTextFile(fs, indexPath, "utf8");
 			index = JSON5.parse(fileContents);
 			mtimeIndex = (await fs.stat(indexPath)).mtime;
 		} catch {
@@ -218,6 +248,7 @@ async function loadDeviceIndexShared<T extends Record<string, unknown>>(
 	// ...or if there were any changes in the file system
 	if (!needsUpdate) {
 		needsUpdate = await hasChangedDeviceFiles(
+			fs,
 			devicesDir,
 			devicesDir,
 			mtimeIndex!,
@@ -233,6 +264,7 @@ async function loadDeviceIndexShared<T extends Record<string, unknown>>(
 	if (needsUpdate) {
 		// Read all files from disk and generate an index
 		index = await generateIndex(
+			fs,
 			devicesDir,
 			true,
 			extractIndexEntries,
@@ -240,7 +272,8 @@ async function loadDeviceIndexShared<T extends Record<string, unknown>>(
 		);
 		// Save the index to disk
 		try {
-			await writeFile(
+			await writeTextFile(
+				fs,
 				path.join(indexPath),
 				`// This file is auto-generated. DO NOT edit it by hand if you don't know what you're doing!"
 ${stringify(index, "\t")}
@@ -267,11 +300,13 @@ ${stringify(index, "\t")}
  * Transparently handles updating the index if necessary
  */
 export async function generatePriorityDeviceIndex(
+	fs: ReadFileSystemInfo & ReadFile,
 	deviceConfigPriorityDir: string,
 	logger?: ConfigLogger,
 ): Promise<DeviceConfigIndex> {
 	return (
 		await generateIndex(
+			fs,
 			deviceConfigPriorityDir,
 			false,
 			(config) =>
@@ -303,14 +338,16 @@ export async function generatePriorityDeviceIndex(
  * Transparently handles updating the index if necessary
  */
 export async function loadDeviceIndexInternal(
+	fs: ReadFileSystemInfo & ReadFile & WriteFile,
 	logger?: ConfigLogger,
-	externalConfig?: boolean,
+	externalConfigDir?: string,
 ): Promise<DeviceConfigIndex> {
 	const { devicesDir, indexPath } = getDevicesPaths(
-		(externalConfig && externalConfigDir()) || configDir,
+		externalConfigDir || configDir,
 	);
 
 	return loadDeviceIndexShared(
+		fs,
 		devicesDir,
 		indexPath,
 		(config) =>
@@ -333,10 +370,12 @@ export async function loadDeviceIndexInternal(
  * Transparently handles updating the index if necessary
  */
 export async function loadFulltextDeviceIndexInternal(
+	fs: ReadFileSystemInfo & ReadFile & WriteFile,
 	logger?: ConfigLogger,
 ): Promise<FulltextDeviceConfigIndex> {
 	// This method is not meant to operate with the external device index!
 	return loadDeviceIndexShared(
+		fs,
 		embeddedDevicesDir,
 		fulltextIndexPath,
 		(config) =>
@@ -371,9 +410,46 @@ function isFirmwareVersion(val: any): val is string {
 	);
 }
 
+const deflateDict = Bytes.from(
+	// Substrings appearing in the device config files in descending order of frequency
+	// except for very short ones like 0, 1, ...
+	// WARNING: THIS MUST NOT BE CHANGED! Doing so breaks decompressing stored hashes.
+	[
+		`"parameterNumber":`,
+		`255`,
+		`"value":`,
+		`"defaultValue":`,
+		`"valueSize":`,
+		`"maxValue":`,
+		`"minValue":`,
+		`"options":`,
+		`true`,
+		`false`,
+		`"allowManualEntry":`,
+		`"maxNodes":`,
+		`100`,
+		`"unsigned":`,
+		`"paramInformation":`,
+		`"isLifeline":`,
+		`"seconds"`,
+		`99`,
+		`127`,
+		`"%"`,
+		`65535`,
+		`32767`,
+		`"minutes"`,
+		`"endpoints":`,
+		`"hours"`,
+		`"multiChannel":`,
+	]
+		.join(""),
+	"utf8",
+);
+
 /** This class represents a device config entry whose conditional settings have not been evaluated yet */
 export class ConditionalDeviceConfig {
 	public static async from(
+		fs: ReadFileSystemInfo & ReadFile,
 		filename: string,
 		isEmbedded: boolean,
 		options: {
@@ -387,10 +463,14 @@ export class ConditionalDeviceConfig {
 		const relativePath = relative
 			? path.relative(rootDir, filename).replaceAll("\\", "/")
 			: filename;
-		const json = await readJsonWithTemplate(filename, [
-			options.rootDir,
-			...(options.fallbackDirs ?? []),
-		]);
+		const json = await readJsonWithTemplate(
+			fs,
+			filename,
+			[
+				options.rootDir,
+				...(options.fallbackDirs ?? []),
+			],
+		);
 		return new ConditionalDeviceConfig(relativePath, isEmbedded, json);
 	}
 
@@ -454,7 +534,7 @@ firmwareVersion is malformed or invalid. Must be x.y or x.y.z where x, y, and z 
 			);
 		} else {
 			const { min, max } = definition.firmwareVersion;
-			if (semver.gt(padVersion(min), padVersion(max))) {
+			if (semverGt(padVersion(min), padVersion(max))) {
 				throwInvalidConfig(
 					`device`,
 					`packages/config/config/devices/${filename}:
@@ -603,6 +683,52 @@ metadata is not an object`,
 				definition.metadata,
 			);
 		}
+
+		if (definition.scenes != undefined) {
+			const scenes = new Map<
+				number,
+				ConditionalSceneConfig
+			>();
+			if (!isObject(definition.scenes)) {
+				throwInvalidConfig(
+					`device`,
+					`packages/config/config/devices/${filename}:
+scenes is not an object`,
+				);
+			}
+			for (
+				const [key, sceneDefinition] of Object.entries(
+					definition.scenes,
+				)
+			) {
+				if (!/^[1-9][0-9]*$/.test(key)) {
+					throwInvalidConfig(
+						`device`,
+						`packages/config/config/devices/${filename}:
+invalid scene id "${key}" in scenes - must be a positive integer (1-255)`,
+					);
+				}
+
+				const keyNum = parseInt(key, 10);
+				if (keyNum < 1 || keyNum > 255) {
+					throwInvalidConfig(
+						`device`,
+						`packages/config/config/devices/${filename}:
+scene number ${keyNum} must be between 1 and 255`,
+					);
+				}
+
+				scenes.set(
+					keyNum,
+					new ConditionalSceneConfig(
+						filename,
+						keyNum,
+						sceneDefinition as any,
+					),
+				);
+			}
+			this.scenes = scenes;
+		}
 	}
 
 	public readonly filename: string;
@@ -623,6 +749,7 @@ metadata is not an object`,
 		number,
 		ConditionalAssociationConfig
 	>;
+	public readonly scenes?: ReadonlyMap<number, ConditionalSceneConfig>;
 	public readonly paramInformation?: ConditionalParamInfoMap;
 	/**
 	 * Contains manufacturer-specific support information for the
@@ -652,6 +779,7 @@ metadata is not an object`,
 			this.preferred,
 			evaluateDeep(this.endpoints, deviceId),
 			evaluateDeep(this.associations, deviceId),
+			evaluateDeep(this.scenes, deviceId),
 			evaluateDeep(this.paramInformation, deviceId),
 			this.proprietary,
 			evaluateDeep(this.compat, deviceId),
@@ -660,8 +788,11 @@ metadata is not an object`,
 	}
 }
 
+export type DeviceConfigHashVersion = 0 | 1 | 2 | 3 | 4;
+
 export class DeviceConfig {
 	public static async from(
+		fs: ReadFileSystemInfo & ReadFile,
 		filename: string,
 		isEmbedded: boolean,
 		options: {
@@ -672,6 +803,7 @@ export class DeviceConfig {
 		},
 	): Promise<DeviceConfig> {
 		const ret = await ConditionalDeviceConfig.from(
+			fs,
 			filename,
 			isEmbedded,
 			options,
@@ -680,33 +812,71 @@ export class DeviceConfig {
 	}
 
 	public constructor(
-		public readonly filename: string,
-		/** Whether this is an embedded configuration or not */
-		public readonly isEmbedded: boolean,
-		public readonly manufacturer: string,
-		public readonly manufacturerId: number,
-		public readonly label: string,
-		public readonly description: string,
-		public readonly devices: readonly {
+		filename: string,
+		isEmbedded: boolean,
+		manufacturer: string,
+		manufacturerId: number,
+		label: string,
+		description: string,
+		devices: readonly {
 			productType: number;
 			productId: number;
 		}[],
-		public readonly firmwareVersion: FirmwareVersionRange,
-		/** Mark this configuration as preferred over other config files with an overlapping firmware range */
-		public readonly preferred: boolean,
-		public readonly endpoints?: ReadonlyMap<number, EndpointConfig>,
-		public readonly associations?: ReadonlyMap<number, AssociationConfig>,
-		public readonly paramInformation?: ParamInfoMap,
-		/**
-		 * Contains manufacturer-specific support information for the
-		 * ManufacturerProprietary CC
-		 */
-		public readonly proprietary?: Record<string, unknown>,
-		/** Contains compatibility options */
-		public readonly compat?: CompatConfig,
-		/** Contains instructions and other metadata for the device */
-		public readonly metadata?: DeviceMetadata,
-	) {}
+		firmwareVersion: FirmwareVersionRange,
+		preferred: boolean,
+		endpoints?: ReadonlyMap<number, EndpointConfig>,
+		associations?: ReadonlyMap<number, AssociationConfig>,
+		scenes?: ReadonlyMap<number, SceneConfig>,
+		paramInformation?: ParamInfoMap,
+		proprietary?: Record<string, unknown>,
+		compat?: CompatConfig,
+		metadata?: DeviceMetadata,
+	) {
+		this.filename = filename;
+		this.isEmbedded = isEmbedded;
+		this.manufacturer = manufacturer;
+		this.manufacturerId = manufacturerId;
+		this.label = label;
+		this.description = description;
+		this.devices = devices;
+		this.firmwareVersion = firmwareVersion;
+		this.preferred = preferred;
+		this.endpoints = endpoints;
+		this.associations = associations;
+		this.scenes = scenes;
+		this.paramInformation = paramInformation;
+		this.proprietary = proprietary;
+		this.compat = compat;
+		this.metadata = metadata;
+	}
+
+	public readonly filename: string;
+	/** Whether this is an embedded configuration or not */
+	public readonly isEmbedded: boolean;
+	public readonly manufacturer: string;
+	public readonly manufacturerId: number;
+	public readonly label: string;
+	public readonly description: string;
+	public readonly devices: readonly {
+		productType: number;
+		productId: number;
+	}[];
+	public readonly firmwareVersion: FirmwareVersionRange;
+	/** Mark this configuration as preferred over other config files with an overlapping firmware range */
+	public readonly preferred: boolean;
+	public readonly endpoints?: ReadonlyMap<number, EndpointConfig>;
+	public readonly associations?: ReadonlyMap<number, AssociationConfig>;
+	public readonly scenes?: ReadonlyMap<number, SceneConfig>;
+	public readonly paramInformation?: ParamInfoMap;
+	/**
+	 * Contains manufacturer-specific support information for the
+	 * ManufacturerProprietary CC
+	 */
+	public readonly proprietary?: Record<string, unknown>;
+	/** Contains compatibility options */
+	public readonly compat?: CompatConfig;
+	/** Contains instructions and other metadata for the device */
+	public readonly metadata?: DeviceMetadata;
 
 	/** Returns the association config for a given endpoint */
 	public getAssociationConfigForEndpoint(
@@ -725,10 +895,7 @@ export class DeviceConfig {
 		}
 	}
 
-	/**
-	 * Returns a hash code that can be used to check whether a device config has changed enough to require a re-interview.
-	 */
-	public getHash(): Buffer {
+	private getHashable(version: DeviceConfigHashVersion): Record<string, any> {
 		// We only need to compare the information that is persisted elsewhere:
 		// - config parameters
 		// - functional association settings
@@ -745,7 +912,7 @@ export class DeviceConfig {
 
 		const sortObject = (obj: Record<string, any>) => {
 			const ret: Record<string, any> = {};
-			for (const key of Object.keys(obj).sort()) {
+			for (const key of Object.keys(obj).toSorted()) {
 				ret[key] = obj[key];
 			}
 			return ret;
@@ -777,9 +944,11 @@ export class DeviceConfig {
 				`${param.parameterNumber}${
 					param.valueBitMask ? `[${num2hex(param.valueBitMask)}]` : ""
 				}`;
-			target.paramInformation = [...map.values()].sort((a, b) =>
-				getParamKey(a).localeCompare(getParamKey(b))
-			);
+			target.paramInformation = [...map.values()]
+				.toSorted((a, b) =>
+					getParamKey(a).localeCompare(getParamKey(b))
+				)
+				.map((p) => cloneDeep(p));
 		};
 
 		// Clone associations and param information on the root (ep 0) and endpoints
@@ -823,13 +992,12 @@ export class DeviceConfig {
 			// Copy some simple flags over
 			for (
 				const prop of [
-					"enableBasicSetMapping",
 					"forceSceneControllerGroupCount",
 					"mapRootReportsToEndpoint",
+					"mapBasicSet",
 					"preserveRootApplicationCCValueIDs",
 					"preserveEndpoints",
 					"removeEndpoints",
-					"treatBasicSetAsEvent",
 					"treatMultilevelSwitchSetAsEvent",
 				] as const
 			) {
@@ -855,6 +1023,10 @@ export class DeviceConfig {
 			if (this.compat.removeCCs) {
 				c.removeCCs = Object.fromEntries(this.compat.removeCCs);
 			}
+			if (this.compat.treatSetAsReport) {
+				c.treatSetAsReport = [...this.compat.treatSetAsReport]
+					.toSorted();
+			}
 
 			c = sortObject(c);
 			if (Object.keys(c).length > 0) {
@@ -862,11 +1034,266 @@ export class DeviceConfig {
 			}
 		}
 
-		hashable = sortObject(hashable);
+		if (version >= 2) {
+			// From version 2 and on, we ignore labels, descriptions and $purpose, and load them dynamically
+			for (
+				const ep of Object.values<Record<string, any>>(
+					hashable.endpoints ?? {},
+				)
+			) {
+				for (const param of ep.paramInformation ?? []) {
+					delete param.label;
+					delete param.description;
+					delete param.$purpose; // added later, but the point still stands
+					for (const opt of param.options ?? []) {
+						delete opt.label;
+					}
+				}
+			}
+		}
 
-		// And create a hash from it. This does not need to be cryptographically secure, just good enough to detect changes.
-		const buffer = Buffer.from(JSON.stringify(hashable), "utf8");
-		const md5 = createHash("md5");
-		return md5.update(buffer).digest();
+		if (version < 3) {
+			// Version 3 added the `allowed` field. When targeting older versions
+			// and the allowed field only has a single range, replace it with
+			// minValue/maxValue for compatibility
+			for (
+				const ep of Object.values<Record<string, any>>(
+					hashable.endpoints ?? {},
+				)
+			) {
+				for (const param of ep.paramInformation ?? []) {
+					if (
+						isArray(param.allowed)
+						&& param.allowed.length === 1
+						&& isObject(param.allowed[0])
+					) {
+						const allowed = param.allowed[0] as Record<string, any>;
+						if (
+							typeof allowed.from === "number"
+							&& typeof allowed.to === "number"
+							&& (allowed.step == undefined || allowed.step === 1)
+						) {
+							param.minValue = allowed.from;
+							param.maxValue = allowed.to;
+							delete param.allowed;
+						}
+					}
+				}
+			}
+		}
+
+		if (version >= 4) {
+			// From version 4 and on, all param information is applied dynamically
+			// so it does not need to be part of the hash anymore.
+			if (hashable.endpoints) {
+				for (
+					const [key, ep] of Object.entries<Record<string, any>>(
+						hashable.endpoints,
+					)
+				) {
+					delete ep.paramInformation;
+					if (Object.keys(ep).length === 0) {
+						delete hashable.endpoints[key];
+					}
+				}
+				if (Object.keys(hashable.endpoints).length === 0) {
+					delete hashable.endpoints;
+				}
+			}
+		}
+
+		hashable = sortObject(hashable);
+		return hashable;
+	}
+
+	/**
+	 * Returns a hash code that can be used to check whether a device config
+	 * has changed enough to require a re-interview.
+	 */
+	public async getHash(
+		version: DeviceConfigHashVersion = DeviceConfig.maxHashVersion,
+	): Promise<BytesView> {
+		// As of hash version 4, this includes:
+		// - Association settings (maxNodes, isLifeline, multiChannel)
+		// - Compat flags (addCCs, removeCCs, mapBasicSet, etc.)
+		// - Proprietary config
+		//
+		// Configuration parameter metadata is NOT included, as changes
+		// to it are applied dynamically without requiring re-interview.
+
+		// Figure out what to hash
+		const hashable = this.getHashable(version);
+
+		// And create a "hash" from it. Older versions used a non-cryptographic hash,
+		// newer versions compress a subset of the config file.
+		let hash: BytesView;
+		if (version === 0) {
+			const buffer = Bytes.from(JSON.stringify(hashable), "utf8");
+			return await digest("md5", buffer);
+		} else if (version === 1) {
+			const buffer = Bytes.from(JSON.stringify(hashable), "utf8");
+			return await digest("sha-256", buffer);
+		} else {
+			hash = deflateSync(
+				Bytes.from(JSON.stringify(hashable), "utf8"),
+				// Try to make the hash as small as possible
+				{ level: 9, dictionary: deflateDict },
+			);
+		}
+
+		// Version the hash from v2 onwards, so we can change the format in the future
+		const prefixBytes = Bytes.from(`$v${version}$`, "utf8");
+		return Bytes.concat([prefixBytes, hash]);
+	}
+
+	public static get maxHashVersion(): 4 {
+		return 4;
+	}
+
+	/**
+	 * Compares a cached device config hash against the current one.
+	 * @param currentHash must be at the latest hash version
+	 * @param cachedHash may be at any version and will be normalized for comparison
+	 */
+	public static areHashesEqual(
+		currentHash: BytesView,
+		cachedHash: BytesView,
+	): boolean {
+		const current = parseHash(currentHash);
+		const cached = parseHash(cachedHash);
+		// If one of the hashes could not be parsed, they are not equal
+		if (!current || !cached) return false;
+
+		// For legacy hashes, we only compare the hash data. We already make sure during
+		// parsing of the cache files that we only need to compare hashes of the same version,
+		// so simply comparing the contents is sufficient.
+		if (current.version < 2 && cached.version < 2) {
+			return Bytes.view(current.hashData).equals(cached.hashData);
+		}
+		// We take care during loading to downlevel the current config hash to legacy versions if needed.
+		// If we end up with just one legacy hash here, something went wrong. Just bail in that case.
+		if (current.version < 2 || cached.version < 2) {
+			return false;
+		}
+
+		// The cached hash may need normalization (v2 fix, version upgrade)
+		let hashable: Record<string, any>;
+		try {
+			hashable = JSON.parse(
+				Bytes.view(inflateSync(
+					Bytes.view(cached.hashData),
+					{ dictionary: deflateDict },
+				)).toString("utf8"),
+			);
+		} catch {
+			return false;
+		}
+
+		// Some Z-Wave JS versions had an issue where the optional "hidden"
+		// property was included in the hashable, causing incorrect hashes.
+		fixBrokenV2Hashable(hashable, cached.version);
+		// If the cached hash has an older version, we need to upgrade it to
+		// the current version. This is necessary because some of the version upgrades
+		// remove the need for some information to be included in the hash, so
+		// a newer version gets by with less information than an older version.
+		upgradeHashable(hashable, cached.version, current.version);
+
+		// Recompress and compare against the current hash
+		const normalizedData = deflateSync(
+			Bytes.from(JSON.stringify(hashable), "utf8"),
+			{ level: 9, dictionary: deflateDict },
+		);
+		return Bytes.view(normalizedData).equals(current.hashData);
+	}
+}
+
+function parseHash(hash: BytesView): {
+	version: number;
+	hashData: BytesView;
+} | undefined {
+	const hashString = Bytes.view(hash).toString("utf8");
+	const versionMatch = hashString.match(/^\$v(\d+)\$/);
+	if (versionMatch) {
+		// This is a versioned hash
+		const version = parseInt(versionMatch[1], 10);
+		const hashData = hash.subarray(
+			// The prefix is ASCII, so this is safe to do even in the context of UTF-8
+			versionMatch[0].length,
+		);
+		return {
+			version,
+			hashData,
+		};
+	}
+
+	// This is probably an unversioned legacy hash
+	switch (hash.length) {
+		case 16: // MD5
+			return {
+				version: 0,
+				hashData: hash,
+			};
+		case 32: // SHA-256
+			return {
+				version: 1,
+				hashData: hash,
+			};
+		default:
+			// This is not a valid hash
+			return undefined;
+	}
+}
+
+export { parseHash as parseDeviceConfigHash };
+
+/**
+ * Fixes broken v2 hashables that incorrectly included `hidden: false`.
+ * Mutates the hashable in place.
+ */
+function fixBrokenV2Hashable(
+	hashable: Record<string, any>,
+	version: number,
+): void {
+	if (version !== 2) return;
+
+	for (
+		const ep of Object.values<Record<string, any>>(
+			hashable.endpoints ?? {},
+		)
+	) {
+		for (const param of ep.paramInformation ?? []) {
+			if (param.hidden === false) {
+				delete param.hidden;
+			}
+		}
+	}
+}
+
+/**
+ * Upgrades a hashable to a newer version by stripping fields that are
+ * now applied dynamically. Mutates the hashable in place.
+ */
+function upgradeHashable(
+	hashable: Record<string, any>,
+	fromVersion: number,
+	targetVersion: number,
+): void {
+	if (fromVersion >= targetVersion) return;
+
+	if (targetVersion >= 4 && fromVersion < 4 && hashable.endpoints) {
+		for (
+			const [key, ep] of Object.entries<Record<string, any>>(
+				hashable.endpoints,
+			)
+		) {
+			delete ep.paramInformation;
+			if (Object.keys(ep).length === 0) {
+				delete hashable.endpoints[key];
+			}
+		}
+		if (Object.keys(hashable.endpoints).length === 0) {
+			delete hashable.endpoints;
+		}
+		fromVersion = 4;
 	}
 }

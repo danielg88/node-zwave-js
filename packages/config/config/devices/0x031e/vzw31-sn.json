@@ -14,6 +14,41 @@
 		"min": "0.3",
 		"max": "255.255"
 	},
+	"endpoints": {
+		"0": {
+			"associations": {
+				"1": {
+					"label": "Lifeline",
+					"maxNodes": 10,
+					"isLifeline": true
+				},
+				"2": {
+					"label": "Basic Set",
+					"maxNodes": 10
+				},
+				"3": {
+					"label": "Multilevel Switch Set",
+					"maxNodes": 10
+				},
+				"4": {
+					"label": "Multilevel Switch Start/Stop",
+					"maxNodes": 10
+				},
+				"5": {
+					"label": "Basic Set Double-tap",
+					"maxNodes": 10
+				},
+				"6": {
+					"label": "Basic Set Triple-tap",
+					"maxNodes": 10
+				},
+				"7": {
+					"label": "Multilevel Switch Set (Config Button)",
+					"maxNodes": 10
+				}
+			}
+		}
+	},
 	"paramInformation": [
 		{
 			"#": "1",
@@ -129,8 +164,7 @@
 			"valueSize": 1,
 			"minValue": 1,
 			"maxValue": 54,
-			"defaultValue": 1,
-			"unsigned": true
+			"defaultValue": 1
 		},
 		{
 			"#": "10",
@@ -138,8 +172,7 @@
 			"valueSize": 1,
 			"minValue": 55,
 			"maxValue": 99,
-			"defaultValue": 99,
-			"unsigned": true
+			"defaultValue": 99
 		},
 		{
 			"#": "11",
@@ -148,13 +181,13 @@
 		},
 		{
 			"#": "12",
+			"$purpose": "timer.auto_off",
 			"label": "Auto Off Timer",
-			"unit": "seconds",
 			"valueSize": 2,
+			"unit": "seconds",
 			"minValue": 0,
 			"maxValue": 32767,
 			"defaultValue": 0,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disabled",
@@ -175,15 +208,15 @@
 		{
 			"#": "15",
 			"$import": "templates/inovelli_templates.json#level_0-99_100_previous",
-			"label": "State After Power Restored",
+			"label": "Level After Power Restored",
 			"defaultValue": 100
 		},
 		{
 			"#": "17",
 			"label": "Load Level Indicator Timeout",
 			"valueSize": 1,
-			"minValue": 0,
 			"unit": "seconds",
+			"minValue": 0,
 			"maxValue": 11,
 			"defaultValue": 11,
 			"options": [
@@ -199,6 +232,7 @@
 		},
 		{
 			"#": "18",
+			"$purpose": "reporting_threshold.power",
 			"label": "Power Change Report Threshold",
 			"valueSize": 1,
 			"unit": "%",
@@ -215,13 +249,13 @@
 		{
 			"#": "19",
 			"label": "Power & Energy Report Interval",
-			"description": "Allowable range: 30-32767",
 			"valueSize": 2,
 			"unit": "seconds",
-			"minValue": 0,
-			"maxValue": 32767,
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [30, 32767] }
+			],
 			"defaultValue": 3600,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disabled",
@@ -231,12 +265,12 @@
 		},
 		{
 			"#": "20",
+			"$purpose": "reporting_threshold.energy",
 			"label": "Energy Change Report Threshold",
 			"valueSize": 2,
 			"unit": "0.01 kWh",
 			"minValue": 0,
 			"maxValue": 32767,
-			"unsigned": true,
 			"defaultValue": 10,
 			"options": [
 				{
@@ -249,14 +283,12 @@
 			"#": "21",
 			"label": "Power Type",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 1,
 			"defaultValue": 1,
-			"unsigned": true,
+			"readOnly": true,
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "Non-neutral",
+					"label": "Non-Neutral",
 					"value": 0
 				},
 				{
@@ -267,12 +299,10 @@
 		},
 		{
 			"#": "22",
+			"$if": "firmwareVersion <= 1.4",
 			"label": "Switch Type",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 3,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -280,24 +310,115 @@
 					"value": 0
 				},
 				{
-					"label": "Multi-way with dumb/toggle switch",
+					"label": "Multi-Way with dumb/toggle switch",
 					"value": 1
 				},
 				{
-					"label": "Multi-way with aux switch",
+					"label": "Multi-Way with aux switch",
 					"value": 2
 				},
 				{
-					"label": "Single pole full sine wave (on/off mode only)",
+					"label": "Single pole full sine wave (On/Off mode only)",
 					"value": 3
 				}
 			]
+		},
+		{
+			"#": "22",
+			"label": "Switch Type",
+			"valueSize": 1,
+			"defaultValue": 2,
+			"allowManualEntry": false,
+			"options": [
+				{
+					"label": "Single pole",
+					"value": 0
+				},
+				{
+					"label": "Multi-Way with dumb/toggle switch",
+					"value": 1
+				},
+				{
+					"label": "Multi-Way with aux switch",
+					"value": 2
+				},
+				{
+					"label": "Single pole full sine wave (On/Off mode only)",
+					"value": 3
+				}
+			]
+		},
+		{
+			"#": "23",
+			"$if": "firmwareVersion >= 1.4",
+			"label": "Quick Start Time",
+			"description": "Duration of initial increased power output when light turns on.",
+			"valueSize": 1,
+			"unit": "1/60 seconds",
+			"minValue": 0,
+			"maxValue": 60,
+			"defaultValue": 0,
+			"options": [
+				{
+					"label": "Disable",
+					"value": 0
+				}
+			]
+		},
+		{
+			"#": "24",
+			"$if": "firmwareVersion >= 1.4",
+			"label": "Quick Start Level",
+			"description": "Level of initial increased power output when light turns on.",
+			"valueSize": 1,
+			"minValue": 1,
+			"maxValue": 99,
+			"defaultValue": 99
 		},
 		{
 			"#": "25",
 			"$import": "~/templates/master_template.json#base_enable_disable",
 			"label": "Increase Output Power (Non-Neutral)",
 			"description": "Increase output power when in non-neutral mode. (May cause problems with high level flicker or aux switch detection. Adjust maximum level if you are having problems.)"
+		},
+		{
+			"#": "26",
+			"$if": "firmwareVersion >= 1.1",
+			"label": "Dimming Mode",
+			"valueSize": 1,
+			// This parameter is actually writable, but Inovelli asked to have it readonly
+			// to prevent accidental changes that can damage the device:
+			// https://github.com/zwave-js/zwave-js/issues/6273#issuecomment-1714585107
+			"readOnly": true,
+			"allowManualEntry": false,
+			"options": [
+				{
+					"label": "Leading edge",
+					"value": 0
+				},
+				{
+					"label": "Trailing edge",
+					"value": 1
+				}
+			]
+		},
+		{
+			"#": "32",
+			"$if": "firmwareVersion >= 1.2",
+			"label": "Internal Temperature",
+			"description": "Temperature inside of the switch",
+			"valueSize": 1,
+			"unit": "°C",
+			"minValue": 0,
+			"maxValue": 127,
+			"readOnly": true
+		},
+		{
+			"#": "33",
+			"$if": "firmwareVersion >= 1.2",
+			"$import": "~/templates/master_template.json#base_true_false",
+			"label": "Overheat Detected",
+			"readOnly": true
 		},
 		{
 			"#": "50",
@@ -307,7 +428,7 @@
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "No delay (config button still has 500 ms delay)",
+					"label": "No delay (Config button still has 500 ms delay)",
 					"value": 0
 				},
 				{
@@ -360,12 +481,12 @@
 		{
 			"#": "53",
 			"$import": "~/templates/master_template.json#base_enable_disable",
-			"label": "Double Up to Param 55 Level"
+			"label": "Double Up Level Enable"
 		},
 		{
 			"#": "54",
 			"$import": "~/templates/master_template.json#base_enable_disable",
-			"label": "Double Down to Param 56 Level"
+			"label": "Double Down Level Enable"
 		},
 		{
 			"#": "55",
@@ -385,10 +506,7 @@
 			"$if": "firmwareVersion >= 0.11",
 			"label": "Exclusion Behavior",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 2,
 			"defaultValue": 1,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -400,7 +518,7 @@
 					"value": 1
 				},
 				{
-					"label": "Exclusion disabled (must factory reset to exclude, or change this parameter)",
+					"label": "Exclusion disabled (Must factory reset to exclude, or change this parameter)",
 					"value": 2
 				}
 			]
@@ -408,7 +526,7 @@
 		{
 			"#": "59[0x01]",
 			"$import": "~/templates/master_template.json#base_enable_disable",
-			"label": "Send Local Commands To Associated Devices",
+			"label": "Send Local Commands to Associated Devices",
 			"defaultValue": 1
 		},
 		{
@@ -605,21 +723,48 @@
 			"#": "100",
 			"label": "LED Brightness Scaling",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "Match VZM31 (Blue Series)",
+					"label": "Match VZM31 (Blue series)",
 					"value": 0
 				},
 				{
-					"label": "Match LZW31 (Red Series)",
+					"label": "Match LZW31 (Red series)",
 					"value": 1
 				}
 			]
+		},
+		{
+			"#": "120",
+			"$if": "firmwareVersion >= 1.4",
+			"label": "Single-Tap Behavior",
+			"description": "What happens when the switch is single-tapped",
+			"valueSize": 1,
+			"defaultValue": 0,
+			"allowManualEntry": false,
+			"options": [
+				{
+					"label": "Up - On, down - Off",
+					"value": 0
+				},
+				{
+					"label": "Up - Increment level up (Off > low > medium > high), down - Increment level down (High > medium > low > off)",
+					"value": 1
+				},
+				{
+					"label": "Up - Increment level up (Off > low > medium > high > low > ...), down - Off",
+					"value": 2
+				}
+			]
+		},
+		{
+			"#": "121",
+			"$if": "firmwareVersion >= 1.4",
+			"$import": "~/templates/master_template.json#base_enable_disable",
+			"label": "Advanced Timer Mode",
+			"description": "Control timer with up taps, 1x = on, 2x = 5 min, 3x = 10 min, 4x = 15 min, 5x = 30 min. Overrides P12 and P53."
 		},
 		{
 			"#": "123",
@@ -628,11 +773,55 @@
 			"description": "Send different scene numbers when the Aux switch is clicked"
 		},
 		{
+			"#": "130",
+			"$if": "firmwareVersion >= 1.4",
+			"$import": "~/templates/master_template.json#base_enable_disable",
+			"label": "Group 7: Enable"
+		},
+		{
+			"#": "131",
+			"$if": "firmwareVersion >= 1.4",
+			"label": "Group 7: Level 1",
+			"description": "Low level to use when group 7 cycles levels",
+			"valueSize": 1,
+			"minValue": 1,
+			"maxValue": 99,
+			"defaultValue": 25
+		},
+		{
+			"#": "132",
+			"$if": "firmwareVersion >= 1.4",
+			"label": "Group 7: Level 2",
+			"description": "Medium level to use when group 7 cycles levels",
+			"valueSize": 1,
+			"minValue": 1,
+			"maxValue": 99,
+			"defaultValue": 50
+		},
+		{
+			"#": "133",
+			"$if": "firmwareVersion >= 1.4",
+			"label": "Group 7: Level 3",
+			"description": "High level to use when group 7 cycles levels",
+			"valueSize": 1,
+			"minValue": 1,
+			"maxValue": 99,
+			"defaultValue": 99
+		},
+		{
+			"#": "134",
+			"$if": "firmwareVersion >= 1.4",
+			"$import": "templates/inovelli_templates.json#hue_color_wheel_white",
+			"label": "Group 7: LED Color",
+			"description": "Color to use for the LED bar while briefly indicating group 7 command transmission",
+			"valueSize": 1,
+			"defaultValue": 255
+		},
+		{
 			"#": "158",
+			"$if": "firmwareVersion <= 1.4",
 			"label": "Dimmer Mode",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 1,
 			"defaultValue": 1,
 			"allowManualEntry": false,
 			"options": [
@@ -641,7 +830,24 @@
 					"value": 0
 				},
 				{
-					"label": "On/off mode",
+					"label": "On/Off mode",
+					"value": 1
+				}
+			]
+		},
+		{
+			"#": "158",
+			"label": "Dimmer Mode",
+			"valueSize": 1,
+			"defaultValue": 0,
+			"allowManualEntry": false,
+			"options": [
+				{
+					"label": "Dimmer mode",
+					"value": 0
+				},
+				{
+					"label": "On/Off mode",
 					"value": 1
 				}
 			]
@@ -674,17 +880,15 @@
 			"#": "161",
 			"label": "Relay Click in On/Off Mode",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 1,
 			"defaultValue": 0,
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "Soft off disabled (audible click)",
+					"label": "Soft off disabled (Audible click)",
 					"value": 0
 				},
 				{
-					"label": "Soft off enabled (no audible click)",
+					"label": "Soft off enabled (No audible click)",
 					"value": 1
 				}
 			]
@@ -692,14 +896,25 @@
 		{
 			"#": "162",
 			"$import": "~/templates/master_template.json#base_enable_disable_inverted",
-			"label": "Double-tap Config to Clear Notification",
+			"label": "Double-Tap Config to Clear Notification",
 			"defaultValue": 0
+		},
+		{
+			"#": "240",
+			"$if": "firmwareVersion > 1.4",
+			"label": "Factory Reset",
+			"description": "Set to 120935937 to perform a factory reset",
+			"valueSize": 4,
+			"minValue": 0,
+			"maxValue": 4294967295,
+			"defaultValue": 0,
+			"unsigned": true
 		}
 	],
 	"metadata": {
 		"inclusion": "Triple-click config button",
 		"exclusion": "Triple-click config button",
-		"reset": "Simultaniously hold the config button and the up button until the LED bar turns red.  Release the buttons and the switch will reset to factory defaults.",
-		"manual": "https://community.inovelli.com/t/resources-red-series-smart-2-1-switch-on-off-dimmer-manual/13706"
+		"reset": "Simultaneously hold the config button and the up button until the LED bar turns red. Release the buttons and the switch will reset to factory defaults.",
+		"manual": "https://help.inovelli.com/en/articles/8194492-red-series-dimmer-switch-manual"
 	}
 }

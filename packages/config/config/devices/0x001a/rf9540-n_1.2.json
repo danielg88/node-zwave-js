@@ -32,7 +32,7 @@
 	"paramInformation": [
 		{
 			"#": "1",
-			"label": "Delayed OFF time",
+			"label": "Delayed OFF Time",
 			"description": "time in seconds to delay OFF",
 			"valueSize": 1,
 			"unit": "seconds",
@@ -43,7 +43,7 @@
 		},
 		{
 			"#": "2",
-			"label": "Panic ON time",
+			"label": "Panic ON Time",
 			"description": "Time in seconds for panic mode ON",
 			"valueSize": 1,
 			"unit": "seconds",
@@ -54,7 +54,7 @@
 		},
 		{
 			"#": "3",
-			"label": "Panic OFF time",
+			"label": "Panic OFF Time",
 			"description": "time in seconds for OFF in panic mode",
 			"valueSize": 1,
 			"unit": "seconds",
@@ -65,13 +65,10 @@
 		},
 		{
 			"#": "4",
+			"$import": "~/templates/master_template.json#basic_set_value",
 			"label": "Basic Set Value",
 			"description": "Send value to association group on trigger",
-			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 255,
-			"defaultValue": 0,
-			"unsigned": true
+			"defaultValue": 0
 		},
 		{
 			"#": "5",
@@ -79,44 +76,43 @@
 			"description": "Power Up State of the switch",
 			"valueSize": 1,
 			"defaultValue": 1,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "OFF",
+					"label": "Off",
 					"value": 1
 				},
 				{
-					"label": "ON",
+					"label": "On",
 					"value": 2
 				},
 				{
-					"label": "Last State",
+					"label": "Last state",
 					"value": 3
 				}
 			]
 		},
 		{
 			"#": "6",
-			"label": "Panic mode enable",
+			"label": "Panic Mode Enable",
 			"description": "Enables this switch to participate in panic mode",
 			"valueSize": 1,
 			"defaultValue": 1,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "OFF",
+					"label": "Off",
 					"value": 1
 				},
 				{
-					"label": "ON",
+					"label": "On",
 					"value": 2
 				}
 			]
 		},
 		{
 			"#": "7",
+			"$purpose": "dimming_duration",
 			"label": "Dimmer Ramp Time",
 			"description": "Time in seconds to reach desired level",
 			"valueSize": 1,
@@ -132,15 +128,14 @@
 			"description": "Turn on or off rapid start feature",
 			"valueSize": 1,
 			"defaultValue": 1,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "OFF",
+					"label": "Off",
 					"value": 1
 				},
 				{
-					"label": "ON",
+					"label": "On",
 					"value": 2
 				}
 			]
@@ -150,10 +145,7 @@
 			"label": "Forward Z-Wave Commands",
 			"description": "Keep associated accessory switches in sync",
 			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -186,6 +178,6 @@
 		}
 	],
 	"compat": {
-		"enableBasicSetMapping": true
+		"mapBasicSet": "auto"
 	}
 }

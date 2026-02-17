@@ -4,8 +4,25 @@
 	"editor.formatOnSave": false, // the default of true interferes with codeActionsOnSave
 	"editor.codeActionsOnSave": [
 		"source.fixAll.eslint",
+		"source.fixAll.oxc",
 		"source.formatDocument"
 	],
+	"eslint.codeActionsOnSave.mode": "problems",
+	"eslint.codeActionsOnSave.rules": [
+		"!@zwave-js/no-debug-in-tests", // Don't auto-fix this rule on save, or we cannot use debug mode in tests
+		"!@zwave-js/ccapi-validate-args", // We may want to decide whether to fix this or not on a case-by-case basis
+		"!report-unused-eslint-disable-comments", // Without this, disables for the above rules would be removed
+		"*"
+	],
+	"eslint.rules.customizations": [
+		{
+			// Just hint that debug:true should not be checked in
+			"rule": "@zwave-js/no-debug-in-tests",
+			"severity": "info"
+		}
+	],
+	"dprint.experimentalLsp": true,
+	"dprint.path": "./node_modules/dprint/bin.js",
 	"editor.defaultFormatter": "dprint.dprint",
 	"[jsonc]": {
 		"editor.formatOnSave": true,
@@ -24,7 +41,8 @@
 		"javascript",
 		"javascriptreact",
 		"typescript",
-		"typescriptreact"
+		"typescriptreact",
+		"jsonc"
 	],
 	"files.exclude": {
 		"node_modules/": true,
@@ -89,6 +107,25 @@
 	"search.exclude": {
 		"**/.yarn": true
 	},
-	"git.ignoredRepositories": ["specs"],
-	"search.followSymlinks": false
+	"git.ignoredRepositories": ["specs", "vscode-config-editor"],
+	"search.followSymlinks": false,
+	"chat.tools.terminal.autoApprove": {
+		"git show": true,
+		"yarn fmt": true,
+		"yarn test:ts": true,
+		"yarn vitest --run": true,
+		"yarn vitest run": true,
+		"rm": false,
+		"rmdir": false,
+		"del": false,
+		"kill": false,
+		"curl": false,
+		"wget": false,
+		"eval": false,
+		"chmod": false,
+		"chown": false,
+		"/^Remove-Item\\b/i": false
+	},
+	"oxc.typeAware": true,
+	"oxc.enable": true
 }

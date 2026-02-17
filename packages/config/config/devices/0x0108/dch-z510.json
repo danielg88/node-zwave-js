@@ -17,21 +17,9 @@
 	"paramInformation": [
 		{
 			"#": "29",
-			"label": "Disable Alarm",
-			"unit": "disable_alarm",
-			"valueSize": 1,
-			"defaultValue": 0,
-			"allowManualEntry": false,
-			"options": [
-				{
-					"label": "Enable Alarm",
-					"value": 0
-				},
-				{
-					"label": "Disable Alarm",
-					"value": 1
-				}
-			]
+			"$import": "~/templates/master_template.json#base_enable_disable_inverted",
+			"label": "Alarm",
+			"defaultValue": 0
 		},
 		{
 			"#": "31",
@@ -50,20 +38,20 @@
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "Using Notification Report",
+					"label": "Notification Report",
 					"value": 0
 				},
 				{
-					"label": "Using Sensor Binary Report",
+					"label": "Binary Sensor Report",
 					"value": 16
 				}
 			]
 		}
 	],
 	"metadata": {
-		"inclusion": "1. Have Z-Wave™ Controller entered inclusion mode.\n2. Pressing tamper key three times within 1.5 seconds\nto enter the inclusion mode.\n3. After add successful, the LED will light ON 1 second",
-		"exclusion": "1. Have Z-Wave™ Controller entered exclusion mode.\n2. Pressing tamper key three times within 1.5 seconds to enter the exclusion mode.\nNode ID has been excluded",
-		"reset": "Notice: Use this procedure only in the event that the primary controller is lost or otherwise inoperable.\n1. Pressing tamper key four times within 1.5 seconds and do not release the tamper key in the 4 pressed, and the LED will light ON.\n2. After 3 seconds the LED will turn OFF, after that within 2 seconds, release the tamper key. If successful, the LED will light ON one second. Otherwise, the LED will flash once.\n3. IDs are excluded and all settings will reset to factory default",
+		"inclusion": "Press the tamper key three times within 1.5 seconds. The LED will light for 1 second.",
+		"exclusion": "Press the tamper key three times within 1.5 seconds.",
+		"reset": "1. Press the tamper key four times within 1.5 seconds and hold on the fourth press until the LED lights up.\n2. After 3 seconds the LED will turn off.\n3. Release the tamper key within 2 seconds. The LED will light for 1 second if successful or flash once if unsuccessful.",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=MarketCertificationFiles/1262/DCH-Z510_Manual.pdf"
 	}
 }

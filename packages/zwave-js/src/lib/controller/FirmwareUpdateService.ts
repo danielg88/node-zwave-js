@@ -3,89 +3,78 @@ import {
 	RFRegion,
 	ZWaveError,
 	ZWaveErrorCodes,
+	digest,
 	extractFirmware,
 	guessFirmwareFileFormat,
 } from "@zwave-js/core";
-import { formatId } from "@zwave-js/shared";
-import crypto from "node:crypto";
+import {
+	Bytes,
+	ObjectKeyMap,
+	type Timer,
+	formatId,
+	getenv,
+	padVersion,
+	setTimer,
+} from "@zwave-js/shared";
+import type { Options as KyOptions } from "ky";
+import type PQueue from "p-queue";
 import type {
+	FirmwareUpdateBulkInfo,
 	FirmwareUpdateDeviceID,
 	FirmwareUpdateFileInfo,
 	FirmwareUpdateInfo,
-	FirmwareUpdateServiceResponse,
-} from "./_Types";
-
-// @ts-expect-error https://github.com/microsoft/TypeScript/issues/52529
-import type { Headers, OptionsOfTextResponseBody } from "got";
-
-// @ts-expect-error https://github.com/microsoft/TypeScript/issues/52529
-import type PQueue from "p-queue";
+} from "./_Types.js";
 
 function serviceURL(): string {
-	return process.env.ZWAVEJS_FW_SERVICE_URL || "https://firmware.zwave-js.io";
+	return getenv("ZWAVEJS_FW_SERVICE_URL") || "https://firmware.zwave-js.io";
 }
 const DOWNLOAD_TIMEOUT = 60000;
+const CHECK_TIMEOUT = 30000; // The initial check after releasing new updates can be pretty slow. Give it some time.
 // const MAX_FIRMWARE_SIZE = 10 * 1024 * 1024; // 10MB should be enough for any conceivable Z-Wave chip
 
 const MAX_CACHE_SECONDS = 60 * 60 * 24; // Cache for a day at max
 const CLEAN_CACHE_INTERVAL_MS = 60 * 60 * 1000; // Remove stale entries from the cache every hour
 
-const requestCache = new Map<string, CachedRequest<unknown>>();
-interface CachedRequest<T> {
-	response: T;
+// Cache for individual device firmware updates
+const deviceFirmwareCache = new ObjectKeyMap<
+	FirmwareUpdateDeviceID,
+	CachedDeviceResponse
+>();
+interface CachedDeviceResponse {
+	updates: FirmwareUpdateInfo[];
 	staleDate: number;
 }
 
 // Queue requests to the firmware update service. Only allow few parallel requests so we can make some use of the cache.
 let requestQueue: PQueue | undefined;
 
-let cleanCacheTimeout: NodeJS.Timeout | undefined;
+let cleanCacheTimeout: Timer | undefined;
 function cleanCache() {
-	if (cleanCacheTimeout) {
-		clearTimeout(cleanCacheTimeout);
-		cleanCacheTimeout = undefined;
-	}
+	cleanCacheTimeout?.clear();
+	cleanCacheTimeout = undefined;
 
 	const now = Date.now();
-	for (const [key, cached] of requestCache) {
+	for (const [deviceKey, cached] of deviceFirmwareCache) {
 		if (cached.staleDate < now) {
-			requestCache.delete(key);
+			deviceFirmwareCache.delete(deviceKey);
 		}
 	}
 
-	if (requestCache.size > 0) {
-		cleanCacheTimeout = setTimeout(
+	if (deviceFirmwareCache.size > 0) {
+		cleanCacheTimeout = setTimer(
 			cleanCache,
 			CLEAN_CACHE_INTERVAL_MS,
 		).unref();
 	}
 }
 
-async function cachedGot<T>(config: OptionsOfTextResponseBody): Promise<T> {
-	// Replaces got's built-in cache functionality because it uses Keyv internally
-	// which apparently has some issues: https://github.com/zwave-js/node-zwave-js/issues/5404
-
-	const hash = crypto
-		.createHash("sha256")
-		.update(JSON.stringify(config.json))
-		.digest("hex");
-	const cacheKey = `${config.method}:${config.url!.toString()}:${hash}`;
-
-	// Return cached requests if they are not stale yet
-	if (requestCache.has(cacheKey)) {
-		const cached = requestCache.get(cacheKey)!;
-		if (cached.staleDate > Date.now()) {
-			return cached.response as T;
-		}
-	}
-
-	const { got } = await import("got");
-	const response = await got(config);
-	const responseJson = JSON.parse(response.body) as T;
-
+/** Calculates cache expiry time based on response headers */
+function calculateCacheExpiry(response: Response): number {
 	// Check if we can cache the response
-	if (response.statusCode === 200 && response.headers["cache-control"]) {
-		const cacheControl = response.headers["cache-control"]!;
+	if (response.status === 200 && response.headers.has("cache-control")) {
+		const cacheControl = response.headers.get("cache-control")!;
+		const age = response.headers.get("age");
+		const date = response.headers.get("date");
 
 		let maxAge: number | undefined;
 		const maxAgeMatch = cacheControl.match(/max-age=(\d+)/);
@@ -95,36 +84,35 @@ async function cachedGot<T>(config: OptionsOfTextResponseBody): Promise<T> {
 
 		if (maxAge) {
 			let currentAge: number;
-			if (response.headers.age) {
-				currentAge = parseInt(response.headers.age, 10);
-			} else if (response.headers.date) {
-				currentAge = (Date.now() - Date.parse(response.headers.date))
-					/ 1000;
+			if (age) {
+				currentAge = parseInt(age, 10);
+			} else if (date) {
+				currentAge = (Date.now() - Date.parse(date)) / 1000;
 			} else {
 				currentAge = 0;
 			}
 			currentAge = Math.max(0, currentAge);
 
 			if (maxAge > currentAge) {
-				requestCache.set(cacheKey, {
-					response: responseJson,
-					staleDate: Date.now()
-						+ Math.min(MAX_CACHE_SECONDS, maxAge - currentAge)
-							* 1000,
-				});
+				return Date.now()
+					+ Math.min(MAX_CACHE_SECONDS, maxAge - currentAge) * 1000;
 			}
 		}
 	}
 
-	// Regularly clean the cache
-	if (!cleanCacheTimeout) {
-		cleanCacheTimeout = setTimeout(
-			cleanCache,
-			CLEAN_CACHE_INTERVAL_MS,
-		).unref();
-	}
+	// Default fallback cache duration
+	return Date.now() + (MAX_CACHE_SECONDS * 1000);
+}
 
-	return responseJson;
+async function makeRequest<T>(
+	url: string,
+	config: KyOptions,
+): Promise<{ data: T; expiry: number }> {
+	const { default: ky } = await import("ky");
+	const response = await ky(url, config);
+	const responseJson = await response.json<T>();
+
+	return { data: responseJson, expiry: calculateCacheExpiry(response) };
 }
 
 function hasExtension(pathname: string): boolean {
@@ -134,7 +122,12 @@ function hasExtension(pathname: string): boolean {
 export interface GetAvailableFirmwareUpdateOptions {
 	userAgent: string;
 	apiKey?: string;
-	includePrereleases?: boolean;
+}
+
+export interface GetAvailableFirmwareUpdateBulkOptions
+	extends GetAvailableFirmwareUpdateOptions
+{
+	rfRegion?: RFRegion;
 }
 
 /** Converts the RF region to a format the update service understands */
@@ -142,8 +135,8 @@ function rfRegionToUpdateServiceRegion(
 	rfRegion?: RFRegion,
 ): string | undefined {
 	switch (rfRegion) {
-		case RFRegion["Default (EU)"]:
 		case RFRegion.Europe:
+		case RFRegion["Europe (Long Range)"]:
 			return "europe";
 		case RFRegion.USA:
 		case RFRegion["USA (Long Range)"]:
@@ -168,65 +161,151 @@ function rfRegionToUpdateServiceRegion(
 }
 
 /**
+ * Retrieves the available firmware updates for multiple devices in a single request.
+ * Returns a map of device keys to their respective firmware update information.
+ * Devices missing from the returned map are not known to the firmware update service.
+ */
+export async function getAvailableFirmwareUpdatesBulk(
+	deviceIds: FirmwareUpdateDeviceID[],
+	options: GetAvailableFirmwareUpdateBulkOptions,
+): Promise<ObjectKeyMap<FirmwareUpdateDeviceID, FirmwareUpdateInfo[]>> {
+	// Remove duplicates based on device fingerprint
+	const uniqueDeviceIds = deviceIds.filter(
+		(device, index) =>
+			index
+				=== deviceIds.findIndex((d) =>
+					d.manufacturerId === device.manufacturerId
+					&& d.productType === device.productType
+					&& d.productId === device.productId
+					&& d.firmwareVersion === device.firmwareVersion
+				),
+	);
+
+	const now = Date.now();
+	const freshDevices: FirmwareUpdateDeviceID[] = [];
+	const staleDevices: FirmwareUpdateDeviceID[] = [];
+
+	// Split devices into those with fresh cache and those needing updates
+	for (const device of uniqueDeviceIds) {
+		const cached = deviceFirmwareCache.get(device);
+		if (cached && cached.staleDate > now) {
+			freshDevices.push(device);
+		} else {
+			staleDevices.push(device);
+		}
+	}
+
+	// If we have devices with stale cache, make a request for them
+	if (staleDevices.length > 0) {
+		const headers = new Headers({
+			"User-Agent": options.userAgent,
+			"Content-Type": "application/json",
+		});
+		if (options.apiKey) {
+			headers.set("X-API-Key", options.apiKey);
+		}
+
+		const body: Record<string, any> = {
+			devices: staleDevices.map((device) => ({
+				manufacturerId: formatId(device.manufacturerId),
+				productType: formatId(device.productType),
+				productId: formatId(device.productId),
+				firmwareVersion: device.firmwareVersion,
+			})),
+		};
+
+		const rfRegion = rfRegionToUpdateServiceRegion(options.rfRegion);
+		if (rfRegion) {
+			body.region = rfRegion;
+		}
+
+		const url = `${serviceURL()}/api/v4/updates`;
+		const config: KyOptions = {
+			method: "POST",
+			json: body,
+			headers,
+			timeout: CHECK_TIMEOUT,
+		};
+
+		if (!requestQueue) {
+			// I just love ESM
+			const PQueue = (await import("p-queue")).default;
+			requestQueue = new PQueue({ concurrency: 2 });
+		}
+
+		const requestResult = await requestQueue.add(() =>
+			makeRequest<FirmwareUpdateBulkInfo[]>(url, config)
+		);
+		const { data: result, expiry } = requestResult!;
+
+		for (const deviceResponse of result) {
+			// Find the original device info to get the RF region
+			const originalDevice = staleDevices.find(
+				(device) =>
+					formatId(device.manufacturerId)
+						=== deviceResponse.manufacturerId
+					&& formatId(device.productType)
+						=== deviceResponse.productType
+					&& formatId(device.productId) === deviceResponse.productId
+					&& padVersion(device.firmwareVersion)
+						=== padVersion(deviceResponse.firmwareVersion),
+			);
+
+			if (originalDevice) {
+				const updates: FirmwareUpdateInfo[] = deviceResponse.updates
+					.map(
+						(update) => ({
+							device: originalDevice,
+							...update,
+							channel: update.channel ?? "stable",
+						}),
+					);
+
+				deviceFirmwareCache.set(originalDevice, {
+					updates,
+					staleDate: expiry,
+				});
+			}
+		}
+	}
+
+	// Build the final result map with all requested devices that have updates
+	const ret = new ObjectKeyMap<
+		FirmwareUpdateDeviceID,
+		FirmwareUpdateInfo[]
+	>();
+	for (const deviceId of uniqueDeviceIds) {
+		const updates = deviceFirmwareCache.get(deviceId)?.updates;
+		if (updates) {
+			ret.set(deviceId, updates);
+		}
+	}
+
+	// Regularly clean the cache
+	if (!cleanCacheTimeout) {
+		cleanCacheTimeout = setTimer(
+			cleanCache,
+			CLEAN_CACHE_INTERVAL_MS,
+		).unref();
+	}
+
+	return ret;
+}
+
+/**
  * Retrieves the available firmware updates for the node with the given fingerprint.
- * Returns the service response or `undefined` in case of an error.
+ * Return an empty array if no updates are available or the device is not known to the firmware update service.
  */
 export async function getAvailableFirmwareUpdates(
 	deviceId: FirmwareUpdateDeviceID,
 	options: GetAvailableFirmwareUpdateOptions,
 ): Promise<FirmwareUpdateInfo[]> {
-	const headers: Headers = {
-		"User-Agent": options.userAgent,
-		"Content-Type": "application/json",
-	};
-	if (options.apiKey) {
-		headers["X-API-Key"] = options.apiKey;
-	}
-
-	const body: Record<string, string> = {
-		manufacturerId: formatId(deviceId.manufacturerId),
-		productType: formatId(deviceId.productType),
-		productId: formatId(deviceId.productId),
-		firmwareVersion: deviceId.firmwareVersion,
-	};
-	const rfRegion = rfRegionToUpdateServiceRegion(deviceId.rfRegion);
-	if (rfRegion) {
-		body.region = rfRegion;
-	}
-
-	// Prereleases and/or RF region-specific updates are only available in v3
-	const apiVersion = options.includePrereleases || !!rfRegion ? "v3" : "v1";
-
-	const config: OptionsOfTextResponseBody = {
-		method: "POST",
-		url: `${serviceURL()}/api/${apiVersion}/updates`,
-		json: body,
-		// Consider re-enabling this instead of using cachedGot()
-		// At the moment, the built-in caching has some issues though, so we stick
-		// with our own implementation
-		// cache: requestCache,
-		// cacheOptions: {
-		// 	shared: false,
-		// },
-		headers,
-	};
-
-	if (!requestQueue) {
-		// I just love ESM
-		const PQueue = (await import("p-queue")).default;
-		requestQueue = new PQueue({ concurrency: 2 });
-	}
-	// Weird types...
-	const result = (
-		await requestQueue.add(() => cachedGot(config))
-	) as FirmwareUpdateServiceResponse[];
-
-	// Remember the device ID in the response, so we can use it later
-	// to ensure the update is for the correct device
-	return result.map((update) => ({
-		device: deviceId,
-		...update,
-	}));
+	// Use the bulk function for a single device
+	const bulkResult = await getAvailableFirmwareUpdatesBulk(
+		[deviceId],
+		options,
+	);
+	return bulkResult.get(deviceId) || [];
 }
 
 export async function downloadFirmwareUpdate(
@@ -243,14 +322,13 @@ export async function downloadFirmwareUpdate(
 	// TODO: Make request abort-able (requires AbortController, Node 14.17+ / Node 16)
 
 	// Download the firmware file
-	const { got } = await import("got");
-	const downloadResponse = await got.get(file.url, {
-		timeout: { request: DOWNLOAD_TIMEOUT },
-		responseType: "buffer",
+	const { default: ky } = await import("ky");
+	const downloadResponse = await ky.get(file.url, {
+		timeout: DOWNLOAD_TIMEOUT,
 		// TODO: figure out how to do maxContentLength: MAX_FIRMWARE_SIZE,
 	});
 
-	const rawData = downloadResponse.body;
+	const rawData = new Uint8Array(await downloadResponse.arrayBuffer());
 
 	const requestedPathname = new URL(file.url).pathname;
 	// The response may be redirected, so the filename information may be different
@@ -264,12 +342,15 @@ export async function downloadFirmwareUpdate(
 
 	// Infer the file type from the content-disposition header or the filename
 	let filename: string;
+	const contentDisposition = downloadResponse.headers.get(
+		"content-disposition",
+	);
 	if (
-		downloadResponse.headers["content-disposition"]?.startsWith(
+		contentDisposition?.startsWith(
 			"attachment; filename=",
 		)
 	) {
-		filename = downloadResponse.headers["content-disposition"]
+		filename = contentDisposition
 			.split("filename=")[1]
 			.replace(/^"/, "")
 			.replace(/[";]$/, "");
@@ -281,12 +362,12 @@ export async function downloadFirmwareUpdate(
 
 	// Extract the raw data
 	const format = guessFirmwareFileFormat(filename, rawData);
-	const firmware = extractFirmware(rawData, format);
+	const firmware = await extractFirmware(rawData, format);
 
 	// Ensure the hash matches
-	const hasher = crypto.createHash("sha256");
-	hasher.update(firmware.data);
-	const actualHash = hasher.digest("hex");
+	const actualHash = Bytes.view(
+		await digest("sha-256", firmware.data),
+	).toString("hex");
 
 	if (actualHash !== expectedHash) {
 		throw new ZWaveError(

@@ -2,7 +2,8 @@
 	"manufacturer": "Aeotec Ltd.",
 	"manufacturerId": "0x0371",
 	"label": "ZWA009",
-	"description": "aërQ Temperature and Humidity Sensor v1.0",
+	// eslint-disable-next-line @zwave-js/consistent-config-string-case
+	"description": "aërQ Temperature and Humidity Sensor V1.0",
 	"devices": [
 		{
 			"productType": "0x0002",
@@ -52,9 +53,8 @@
 		{
 			"#": "1",
 			"label": "Temperature Change Report Threshold",
-			"unit": "0.1 °(C/F)",
-			"unsigned": true,
 			"valueSize": 1,
+			"unit": "0.1 °(C/F)",
 			"minValue": 0,
 			"maxValue": 100,
 			"defaultValue": 20,
@@ -68,9 +68,8 @@
 		{
 			"#": "2",
 			"label": "Humidity Change Report Threshold",
-			"unit": "%",
-			"unsigned": true,
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 0,
 			"maxValue": 20,
 			"defaultValue": 5,
@@ -84,13 +83,14 @@
 		{
 			"#": "4",
 			"label": "Automatic Reporting Interval",
-			"description": "Allowable Range: 900-65535",
-			"unit": "seconds",
-			"unsigned": true,
 			"valueSize": 2,
-			"minValue": 0,
-			"maxValue": 65535,
+			"unit": "seconds",
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [900, 65535] }
+			],
 			"defaultValue": 43200,
+			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -101,9 +101,8 @@
 		{
 			"#": "5",
 			"label": "High Temperature Basic Set Threshold",
-			"unit": "0.1 °(C/F)",
-			"unsigned": true,
 			"valueSize": 2,
+			"unit": "0.1 °(C/F)",
 			"minValue": 0,
 			"maxValue": 1000,
 			"defaultValue": 0,
@@ -116,23 +115,19 @@
 		},
 		{
 			"#": "10",
+			"$import": "~/templates/master_template.json#basic_set_value",
 			"label": "High Temperature Basic Set Value",
-			"description": "Allowable Range: 0-99, 255.",
-			"unsigned": true,
-			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 255,
 			"defaultValue": 0
 		},
 		{
 			"#": "6",
 			"label": "Low Temperature Basic Set Threshold",
-			"description": "Allowable Range: 200-1000.",
-			"unit": "0.1 °(C/F)",
-			"unsigned": true,
 			"valueSize": 2,
-			"minValue": 0,
-			"maxValue": 1000,
+			"unit": "0.1 °(C/F)",
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [200, 1000] }
+			],
 			"defaultValue": 0,
 			"options": [
 				{
@@ -143,20 +138,15 @@
 		},
 		{
 			"#": "9",
+			"$import": "~/templates/master_template.json#basic_set_value",
 			"label": "Low Temperature Basic Set Value",
-			"description": "Allowable Range: 0-99, 255.",
-			"unsigned": true,
-			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 255,
 			"defaultValue": 255
 		},
 		{
 			"#": "7",
 			"label": "High Humidity Basic Set Threshold",
-			"unit": "%",
-			"unsigned": true,
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 0,
 			"maxValue": 90,
 			"defaultValue": 0,
@@ -169,20 +159,15 @@
 		},
 		{
 			"#": "12",
+			"$import": "~/templates/master_template.json#basic_set_value",
 			"label": "High Humidity Trigger Basic Set Value",
-			"description": "Allowable Range: 0-99, 255.",
-			"unsigned": true,
-			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 255,
 			"defaultValue": 0
 		},
 		{
 			"#": "8",
 			"label": "Low Humidity Basic Set Threshold",
-			"unit": "%",
-			"unsigned": true,
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 0,
 			"maxValue": 90,
 			"defaultValue": 0,
@@ -195,20 +180,15 @@
 		},
 		{
 			"#": "11",
+			"$import": "~/templates/master_template.json#basic_set_value",
 			"label": "Low Humidity Trigger Basic Set Value",
-			"description": "Allowable Range: 0-99, 255.",
-			"unsigned": true,
-			"valueSize": 1,
-			"minValue": 0,
-			"maxValue": 255,
 			"defaultValue": 255
 		},
 		{
 			"#": "13",
 			"label": "Humidity Offset for Mold Danger Notification",
-			"unit": "%",
-			"unsigned": true,
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 0,
 			"maxValue": 10,
 			"defaultValue": 0

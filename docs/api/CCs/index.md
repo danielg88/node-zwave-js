@@ -11,10 +11,12 @@ The **Command Classes API** provides a high-to-mid level entrypoint which allows
 <!-- AUTO-GENERATE: CC List -->
 
 - [Alarm Sensor CC](api/CCs/AlarmSensor.md) · `0x9c`
+- [Application Status CC](api/CCs/ApplicationStatus.md) · `0x22`
 - [Association CC](api/CCs/Association.md) · `0x85`
 - [Association Group Information CC](api/CCs/AssociationGroupInfo.md) · `0x59`
 - [Barrier Operator CC](api/CCs/BarrierOperator.md) · `0x66`
 - [Basic CC](api/CCs/Basic.md) · `0x20`
+- [Basic Window Covering CC](api/CCs/BasicWindowCovering.md) · `0x50`
 - [Battery CC](api/CCs/Battery.md) · `0x80`
 - [Binary Sensor CC](api/CCs/BinarySensor.md) · `0x30`
 - [Binary Switch CC](api/CCs/BinarySwitch.md) · `0x25`

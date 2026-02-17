@@ -1,15 +1,20 @@
+import type { GetDeviceConfig } from "@zwave-js/config";
 import {
 	CommandClasses,
-	type IZWaveEndpoint,
+	type ControlsCC,
+	type EndpointId,
+	type GetValueDB,
+	type MaybeNotKnown,
 	type MessageOrCCLogEntry,
 	MessagePriority,
 	type SupervisionResult,
+	type SupportsCC,
 	ValueMetadata,
+	type WithAddress,
 	formatDate,
 	validatePayload,
 } from "@zwave-js/core";
-import { type MaybeNotKnown } from "@zwave-js/core/safe";
-import type { ZWaveApplicationHost, ZWaveHost } from "@zwave-js/host/safe";
+import { Bytes } from "@zwave-js/shared";
 import { validateArgs } from "@zwave-js/transformers";
 import {
 	CCAPI,
@@ -19,28 +24,30 @@ import {
 	type SetValueImplementation,
 	throwUnsupportedProperty,
 	throwWrongValueType,
-} from "../lib/API";
+} from "../lib/API.js";
 import {
-	type CCCommandOptions,
+	type CCRaw,
 	CommandClass,
-	type CommandClassDeserializationOptions,
-	gotDeserializationOptions,
-} from "../lib/CommandClass";
+	type InterviewContext,
+	type PersistValuesContext,
+} from "../lib/CommandClass.js";
 import {
 	API,
 	CCCommand,
-	ccValue,
+	ccValueProperty,
 	ccValues,
 	commandClass,
 	expectedCCResponse,
 	implementedVersion,
 	useSupervision,
-} from "../lib/CommandClassDecorators";
-import { V } from "../lib/Values";
-import { TimeParametersCommand } from "../lib/_Types";
+} from "../lib/CommandClassDecorators.js";
+import { V } from "../lib/Values.js";
+import { TimeParametersCommand } from "../lib/_Types.js";
+import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const TimeParametersCCValues = Object.freeze({
-	...V.defineStaticCCValues(CommandClasses["Time Parameters"], {
+export const TimeParametersCCValues = V.defineCCValues(
+	CommandClasses["Time Parameters"],
+	{
 		...V.staticProperty(
 			"dateAndTime",
 			{
@@ -48,13 +55,16 @@ export const TimeParametersCCValues = Object.freeze({
 				label: "Date and Time",
 			} as const,
 		),
-	}),
-});
+	},
+);
 
 /**
  * Determines if the node expects local time instead of UTC.
  */
-function shouldUseLocalTime(endpoint: IZWaveEndpoint): boolean {
+function shouldUseLocalTime(
+	ctx: GetDeviceConfig,
+	endpoint: EndpointId & SupportsCC & ControlsCC,
+): boolean {
 	// GH#311 Some nodes have no way to determine the time zone offset,
 	// so they need to interpret the set time as local time instead of UTC.
 	//
@@ -62,6 +72,12 @@ function shouldUseLocalTime(endpoint: IZWaveEndpoint): boolean {
 	// 1. DON'T control TimeCC V1, so they cannot request the local time
 	// 2. DON'T support TimeCC V2, so the controller cannot specify the timezone offset
 	// Incidentally, this is also true when they don't support TimeCC at all
+
+	// Use UTC though when the device config file explicitly requests it
+	const forceUTC = !!ctx.getDeviceConfig?.(endpoint.nodeId)?.compat
+		?.useUTCInTimeParametersCC;
+	if (forceUTC) return false;
+
 	const ccVersion = endpoint.getCCVersion(CommandClasses.Time);
 	if (ccVersion >= 1 && endpoint.controlsCC(CommandClasses.Time)) {
 		return false;
@@ -158,11 +174,11 @@ export class TimeParametersCCAPI extends CCAPI {
 			TimeParametersCommand.Get,
 		);
 
-		const cc = new TimeParametersCCGet(this.applHost, {
+		const cc = new TimeParametersCCGet({
 			nodeId: this.endpoint.nodeId,
-			endpoint: this.endpoint.index,
+			endpointIndex: this.endpoint.index,
 		});
-		const response = await this.applHost.sendCommand<
+		const response = await this.host.sendCommand<
 			TimeParametersCCReport
 		>(
 			cc,
@@ -180,21 +196,21 @@ export class TimeParametersCCAPI extends CCAPI {
 			TimeParametersCommand.Set,
 		);
 
-		const useLocalTime = this.endpoint.virtual
-			? shouldUseLocalTime(
-				this.endpoint.node.physicalNodes[0].getEndpoint(
-					this.endpoint.index,
-				)!,
-			)
-			: shouldUseLocalTime(this.endpoint);
+		const endpointToCheck = this.endpoint.virtual
+			? this.endpoint.node.physicalNodes[0].getEndpoint(
+				this.endpoint.index,
+			)!
+			: this.endpoint;
 
-		const cc = new TimeParametersCCSet(this.applHost, {
+		const useLocalTime = shouldUseLocalTime(this.host, endpointToCheck);
+
+		const cc = new TimeParametersCCSet({
 			nodeId: this.endpoint.nodeId,
-			endpoint: this.endpoint.index,
+			endpointIndex: this.endpoint.index,
 			dateAndTime,
 			useLocalTime,
 		});
-		return this.applHost.sendCommand(cc, this.commandOptions);
+		return this.host.sendCommand(cc, this.commandOptions);
 	}
 }
 
@@ -204,25 +220,27 @@ export class TimeParametersCCAPI extends CCAPI {
 export class TimeParametersCC extends CommandClass {
 	declare ccCommand: TimeParametersCommand;
 
-	public async interview(applHost: ZWaveApplicationHost): Promise<void> {
-		const node = this.getNode(applHost)!;
-		const endpoint = this.getEndpoint(applHost)!;
+	public async interview(
+		ctx: InterviewContext,
+	): Promise<void> {
+		const node = this.getNode(ctx)!;
+		const endpoint = this.getEndpoint(ctx)!;
 		const api = CCAPI.create(
 			CommandClasses["Time Parameters"],
-			applHost,
+			ctx,
 			endpoint,
 		).withOptions({
 			priority: MessagePriority.NodeQuery,
 		});
 
-		applHost.controllerLog.logNode(node.id, {
+		ctx.logNode(node.id, {
 			endpoint: this.endpointIndex,
 			message: `Interviewing ${this.ccName}...`,
 			direction: "none",
 		});
 
 		// Synchronize the node's time
-		applHost.controllerLog.logNode(node.id, {
+		ctx.logNode(node.id, {
 			endpoint: this.endpointIndex,
 			message: "setting current time...",
 			direction: "outbound",
@@ -230,58 +248,69 @@ export class TimeParametersCC extends CommandClass {
 		await api.set(new Date());
 
 		// Remember that the interview is complete
-		this.setInterviewComplete(applHost, true);
+		this.setInterviewComplete(ctx, true);
 	}
 }
 
+// @publicAPI
+export interface TimeParametersCCReportOptions {
+	dateAndTime: Date;
+}
+
 @CCCommand(TimeParametersCommand.Report)
+@ccValueProperty("dateAndTime", TimeParametersCCValues.dateAndTime)
 export class TimeParametersCCReport extends TimeParametersCC {
 	public constructor(
-		host: ZWaveHost,
-		options: CommandClassDeserializationOptions,
+		options: WithAddress<TimeParametersCCReportOptions>,
 	) {
-		super(host, options);
-		validatePayload(this.payload.length >= 7);
+		super(options);
+
+		// TODO: Check implementation:
+		this.dateAndTime = options.dateAndTime;
+	}
+
+	public static from(
+		raw: CCRaw,
+		ctx: CCParsingContext,
+	): TimeParametersCCReport {
+		validatePayload(raw.payload.length >= 7);
 		const dateSegments = {
-			year: this.payload.readUInt16BE(0),
-			month: this.payload[2],
-			day: this.payload[3],
-			hour: this.payload[4],
-			minute: this.payload[5],
-			second: this.payload[6],
+			year: raw.payload.readUInt16BE(0),
+			month: raw.payload[2],
+			day: raw.payload[3],
+			hour: raw.payload[4],
+			minute: raw.payload[5],
+			second: raw.payload[6],
 		};
-		this._dateAndTime = segmentsToDate(
+		const dateAndTime: Date = segmentsToDate(
 			dateSegments,
 			// Assume we can use UTC and correct this assumption in persistValues
 			false,
 		);
+
+		return new this({
+			nodeId: ctx.sourceNodeId,
+			dateAndTime,
+		});
 	}
 
-	public persistValues(applHost: ZWaveApplicationHost): boolean {
+	public persistValues(ctx: PersistValuesContext): boolean {
 		// If necessary, fix the date and time before persisting it
-		const local = shouldUseLocalTime(
-			applHost.nodes
-				.get(this.nodeId as number)!
-				.getEndpoint(this.endpointIndex)!,
-		);
+		const local = shouldUseLocalTime(ctx, this.getEndpoint(ctx)!);
 		if (local) {
 			// The initial assumption was incorrect, re-interpret the time
 			const segments = dateToSegments(this.dateAndTime, false);
-			this._dateAndTime = segmentsToDate(segments, local);
+			this.dateAndTime = segmentsToDate(segments, local);
 		}
 
-		return super.persistValues(applHost);
+		return super.persistValues(ctx);
 	}
 
-	private _dateAndTime: Date;
-	@ccValue(TimeParametersCCValues.dateAndTime)
-	public get dateAndTime(): Date {
-		return this._dateAndTime;
-	}
+	public dateAndTime: Date;
 
-	public toLogEntry(applHost: ZWaveApplicationHost): MessageOrCCLogEntry {
+	public toLogEntry(ctx?: GetValueDB): MessageOrCCLogEntry {
 		return {
-			...super.toLogEntry(applHost),
+			...super.toLogEntry(ctx),
 			message: {
 				"date and time": formatDate(
 					this.dateAndTime,
@@ -296,7 +325,8 @@ export class TimeParametersCCReport extends TimeParametersCC {
 @expectedCCResponse(TimeParametersCCReport)
 export class TimeParametersCCGet extends TimeParametersCC {}
 
-interface TimeParametersCCSetOptions extends CCCommandOptions {
+// @publicAPI
+export interface TimeParametersCCSetOptions {
 	dateAndTime: Date;
 	useLocalTime?: boolean;
 }
@@ -305,67 +335,65 @@ interface TimeParametersCCSetOptions extends CCCommandOptions {
 @useSupervision()
 export class TimeParametersCCSet extends TimeParametersCC {
 	public constructor(
-		host: ZWaveHost,
-		options:
-			| CommandClassDeserializationOptions
-			| TimeParametersCCSetOptions,
+		options: WithAddress<TimeParametersCCSetOptions>,
 	) {
-		super(host, options);
-		if (gotDeserializationOptions(options)) {
-			validatePayload(this.payload.length >= 7);
-			const dateSegments = {
-				year: this.payload.readUInt16BE(0),
-				month: this.payload[2],
-				day: this.payload[3],
-				hour: this.payload[4],
-				minute: this.payload[5],
-				second: this.payload[6],
-			};
-			validatePayload(
-				dateSegments.month >= 1 && dateSegments.month <= 12,
-				dateSegments.day >= 1 && dateSegments.day <= 31,
-				dateSegments.hour >= 0 && dateSegments.hour <= 23,
-				dateSegments.minute >= 0 && dateSegments.minute <= 59,
-				dateSegments.second >= 0 && dateSegments.second <= 59,
-			);
-			this.dateAndTime = segmentsToDate(
-				dateSegments,
-				// Assume we can use UTC and correct this assumption in persistValues
-				false,
-			);
-		} else {
-			this.dateAndTime = options.dateAndTime;
-			this.useLocalTime = options.useLocalTime;
-		}
+		super(options);
+		this.dateAndTime = options.dateAndTime;
+		this.useLocalTime = options.useLocalTime;
 	}
 
-	public persistValues(applHost: ZWaveApplicationHost): boolean {
+	public static from(raw: CCRaw, ctx: CCParsingContext): TimeParametersCCSet {
+		validatePayload(raw.payload.length >= 7);
+		const dateSegments = {
+			year: raw.payload.readUInt16BE(0),
+			month: raw.payload[2],
+			day: raw.payload[3],
+			hour: raw.payload[4],
+			minute: raw.payload[5],
+			second: raw.payload[6],
+		};
+		validatePayload(
+			dateSegments.month >= 1 && dateSegments.month <= 12,
+			dateSegments.day >= 1 && dateSegments.day <= 31,
+			dateSegments.hour >= 0 && dateSegments.hour <= 23,
+			dateSegments.minute >= 0 && dateSegments.minute <= 59,
+			dateSegments.second >= 0 && dateSegments.second <= 59,
+		);
+		const dateAndTime = segmentsToDate(
+			dateSegments,
+			// Assume we can use UTC and correct this assumption in persistValues
+			false,
+		);
+
+		return new this({
+			nodeId: ctx.sourceNodeId,
+			dateAndTime,
+		});
+	}
+
+	public persistValues(ctx: PersistValuesContext): boolean {
 		// We do not actually persist anything here, but we need access to the node
 		// in order to interpret the date segments correctly
 
-		const local = shouldUseLocalTime(
-			applHost.nodes
-				.get(this.nodeId as number)!
-				.getEndpoint(this.endpointIndex)!,
-		);
+		const local = shouldUseLocalTime(ctx, this.getEndpoint(ctx)!);
 		if (local) {
 			// The initial assumption was incorrect, re-interpret the time
 			const segments = dateToSegments(this.dateAndTime, false);
 			this.dateAndTime = segmentsToDate(segments, local);
 		}
 
-		return super.persistValues(applHost);
+		return super.persistValues(ctx);
 	}
 
 	public dateAndTime: Date;
 	private useLocalTime?: boolean;
 
-	public serialize(): Buffer {
+	public serialize(ctx: CCEncodingContext): Promise<Bytes> {
 		const dateSegments = dateToSegments(
 			this.dateAndTime,
 			!!this.useLocalTime,
 		);
-		this.payload = Buffer.from([
+		this.payload = Bytes.from([
 			// 2 bytes placeholder for year
 			0,
 			0,
@@ -376,12 +404,12 @@ export class TimeParametersCCSet extends TimeParametersCC {
 			dateSegments.second,
 		]);
 		this.payload.writeUInt16BE(dateSegments.year, 0);
-		return super.serialize();
+		return super.serialize(ctx);
 	}
 
-	public toLogEntry(applHost: ZWaveApplicationHost): MessageOrCCLogEntry {
+	public toLogEntry(ctx?: GetValueDB): MessageOrCCLogEntry {
 		return {
-			...super.toLogEntry(applHost),
+			...super.toLogEntry(ctx),
 			message: {
 				"date and time": formatDate(
 					this.dateAndTime,

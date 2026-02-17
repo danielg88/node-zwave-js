@@ -28,8 +28,10 @@
 			"description": "Allowable range: 10-45000 (single switch mode), 10-36200 (double switch mode)",
 			"valueSize": 4,
 			"unit": "0.1 W",
-			"minValue": 0,
-			"maxValue": 45000,
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [10, 45000] }
+			],
 			"defaultValue": 0,
 			"options": [
 				{
@@ -41,11 +43,13 @@
 		{
 			"#": "3",
 			"label": "Second Channel – Overload Safety Switch",
-			"description": "Allowable range: 10-36200 (double switch mode)",
+			"description": "Double switch mode only",
 			"valueSize": 4,
 			"unit": "0.1 W",
-			"minValue": 0,
-			"maxValue": 36200,
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [10, 36200] }
+			],
 			"defaultValue": 0,
 			"options": [
 				{
@@ -194,17 +198,18 @@
 					"value": 2
 				},
 				{
-					"label": "S1 toggles channel 1, S2 toggles channel 2 (double switch mode only)",
+					"label": "S1 toggles channel 1, S2 toggles channel 2 (Double switch mode only)",
 					"value": 3
 				},
 				{
-					"label": "S1 single click turns channel 1 on, S1 double click turns channel 2 on, S2 single click turns both channels off (double switch mode only)",
+					"label": "S1 single click turns channel 1 on, S1 double click turns channel 2 on, S2 single click turns both channels off (Double switch mode only)",
 					"value": 4
 				}
 			]
 		},
 		{
 			"#": "24",
+			"$purpose": "orientation",
 			"label": "Switch Orientation",
 			"valueSize": 1,
 			"defaultValue": 0,
@@ -263,7 +268,7 @@
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "No Action",
+					"label": "No action",
 					"value": 0
 				},
 				{
@@ -283,7 +288,7 @@
 					"value": 4
 				},
 				{
-					"label": "Blink Red/White/Blue",
+					"label": "Blink red/white/blue",
 					"value": 15
 				}
 			]
@@ -296,7 +301,7 @@
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "No Action",
+					"label": "No action",
 					"value": 0
 				},
 				{
@@ -435,7 +440,7 @@
 		},
 		{
 			"#": "35",
-			"label": "Alarm configuration – duration",
+			"label": "Alarm Configuration – Duration",
 			"valueSize": 2,
 			"unit": "seconds",
 			"minValue": 0,
@@ -492,10 +497,21 @@
 		},
 		{
 			"#": "62",
-			"$import": "templates/fibaro_template.json#reports_periodic",
+			"$purpose": "reporting_interval.power",
 			"label": "First Channel - Periodic Power Reports",
-			"description": "Allowable Range: 30-32400",
-			"maxValue": 32400
+			"valueSize": 2,
+			"unit": "seconds",
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [30, 32400] }
+			],
+			"defaultValue": 3600,
+			"options": [
+				{
+					"label": "Disable",
+					"value": 0
+				}
+			]
 		},
 		{
 			"#": "63",
@@ -505,10 +521,21 @@
 		},
 		{
 			"#": "64",
-			"$import": "templates/fibaro_template.json#reports_periodic",
+			"$purpose": "reporting_interval.power",
 			"label": "Second Channel - Periodic Power Reports",
-			"description": "Allowable Range: 30-32400",
-			"maxValue": 32400
+			"valueSize": 2,
+			"unit": "seconds",
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [30, 32400] }
+			],
+			"defaultValue": 3600,
+			"options": [
+				{
+					"label": "Disable",
+					"value": 0
+				}
+			]
 		},
 		{
 			"#": "65",
@@ -519,10 +546,21 @@
 		},
 		{
 			"#": "66",
-			"$import": "templates/fibaro_template.json#reports_periodic",
+			"$purpose": "reporting_interval.energy",
 			"label": "First Channel - Periodic Energy Reports",
-			"description": "Allowable Range: 30-32400",
-			"maxValue": 32400
+			"valueSize": 2,
+			"unit": "seconds",
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [30, 32400] }
+			],
+			"defaultValue": 3600,
+			"options": [
+				{
+					"label": "Disable",
+					"value": 0
+				}
+			]
 		},
 		{
 			"#": "67",
@@ -533,10 +571,21 @@
 		},
 		{
 			"#": "68",
-			"$import": "templates/fibaro_template.json#reports_periodic",
+			"$purpose": "reporting_interval.energy",
 			"label": "Second Channel - Periodic Energy Reports",
-			"description": "Allowable Range: 30-32400",
-			"maxValue": 32400
+			"valueSize": 2,
+			"unit": "seconds",
+			"allowed": [
+				{ "value": 0 },
+				{ "range": [30, 32400] }
+			],
+			"defaultValue": 3600,
+			"options": [
+				{
+					"label": "Disable",
+					"value": 0
+				}
+			]
 		},
 		{
 			"#": "150",
@@ -554,7 +603,7 @@
 					"value": 1
 				},
 				{
-					"label": "Pulse - turn on, then turn off after delay",
+					"label": "Pulse - Turn on, then turn off after delay",
 					"value": 2
 				}
 			]
@@ -576,11 +625,11 @@
 					"value": 0
 				},
 				{
-					"label": "Ignore - mode runs until it ends",
+					"label": "Ignore - Mode runs until it ends",
 					"value": 1
 				},
 				{
-					"label": "Reset - start time from the beginning",
+					"label": "Reset - Start time from the beginning",
 					"value": 2
 				}
 			]
@@ -598,7 +647,6 @@
 			"minValue": 0,
 			"maxValue": 32000,
 			"defaultValue": 50,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "0.1 seconds",
@@ -621,8 +669,7 @@
 			"valueSize": 2,
 			"minValue": 0,
 			"maxValue": 255,
-			"defaultValue": 255,
-			"unsigned": true
+			"defaultValue": 255
 		},
 		{
 			"#": "157",
@@ -630,8 +677,7 @@
 			"valueSize": 2,
 			"minValue": 0,
 			"maxValue": 255,
-			"defaultValue": 0,
-			"unsigned": true
+			"defaultValue": 0
 		},
 		{
 			"#": "158",
@@ -639,8 +685,7 @@
 			"valueSize": 2,
 			"minValue": 0,
 			"maxValue": 255,
-			"defaultValue": 99,
-			"unsigned": true
+			"defaultValue": 99
 		},
 		{
 			"#": "159",
@@ -648,8 +693,7 @@
 			"valueSize": 2,
 			"minValue": 0,
 			"maxValue": 255,
-			"defaultValue": 255,
-			"unsigned": true
+			"defaultValue": 255
 		},
 		{
 			"#": "160",
@@ -657,8 +701,7 @@
 			"valueSize": 2,
 			"minValue": 0,
 			"maxValue": 255,
-			"defaultValue": 0,
-			"unsigned": true
+			"defaultValue": 0
 		},
 		{
 			"#": "161",
@@ -666,8 +709,7 @@
 			"valueSize": 2,
 			"minValue": 0,
 			"maxValue": 255,
-			"defaultValue": 99,
-			"unsigned": true
+			"defaultValue": 99
 		}
 	]
 }

@@ -1,26 +1,30 @@
 import {
 	type CommandClass,
-	isCommandClassContainer,
 	isEncapsulatingCommandClass,
 	isMultiEncapsulatingCommandClass,
 } from "@zwave-js/cc";
 import {
 	type DataDirection,
+	type LogContainer,
 	type LogContext,
 	MessagePriority,
-	type ZWaveLogContainer,
 	ZWaveLoggerBase,
 	getDirectionPrefix,
 	messageRecordToLines,
 	tagify,
 } from "@zwave-js/core";
-import type { Message, ResponseRole } from "@zwave-js/serial";
-import { FunctionType, MessageType } from "@zwave-js/serial";
+import {
+	FunctionType,
+	type Message,
+	MessageType,
+	type ResponseRole,
+} from "@zwave-js/serial";
+import { containsCC } from "@zwave-js/serial/serialapi";
 import { getEnumMemberName } from "@zwave-js/shared";
-import type { Driver } from "../driver/Driver";
-import { type TransactionQueue } from "../driver/Queue";
-import type { Transaction } from "../driver/Transaction";
-import { NodeStatus } from "../node/_Types";
+import type { Driver } from "../driver/Driver.js";
+import type { TransactionQueue } from "../driver/Queue.js";
+import type { Transaction } from "../driver/Transaction.js";
+import { NodeStatus } from "../node/_Types.js";
 
 export const DRIVER_LABEL = "DRIVER";
 const DRIVER_LOGLEVEL = "verbose";
@@ -31,7 +35,10 @@ export interface DriverLogContext extends LogContext<"driver"> {
 }
 
 export class DriverLogger extends ZWaveLoggerBase<DriverLogContext> {
-	constructor(private readonly driver: Driver, loggers: ZWaveLogContainer) {
+	constructor(
+		private readonly driver: Driver,
+		loggers: LogContainer,
+	) {
 		super(loggers, DRIVER_LABEL);
 	}
 
@@ -118,14 +125,35 @@ export class DriverLogger extends ZWaveLoggerBase<DriverLogContext> {
 	): void {
 		if (!this.isDriverLogVisible()) return;
 		if (nodeId == undefined) nodeId = message.getNodeId();
-		if (nodeId != undefined && !this.container.shouldLogNode(nodeId)) {
+		if (
+			nodeId != undefined && !this.container.isNodeLoggingVisible(nodeId)
+		) {
 			return;
 		}
 
-		const isCCContainer = isCommandClassContainer(message);
+		const isCCContainer = containsCC(message);
 		const logEntry = message.toLogEntry();
 
-		let msg: string[] = [tagify(logEntry.tags)];
+		if (this.driver.options.logConfig?.raw) {
+			// In raw mode, we just print the JSON representation of the message
+			this.logger.log({
+				level: DRIVER_LOGLEVEL,
+				primaryTags: tagify(logEntry.tags),
+				secondaryTags: secondaryTags && secondaryTags.length > 0
+					? tagify(secondaryTags)
+					: undefined,
+				message: JSON.stringify(logEntry),
+				// Since we are programming a controller, responses are always inbound
+				// (not to confuse with the message type, which may be Request or Response)
+				direction: getDirectionPrefix(direction),
+				context: { source: "driver", direction },
+			});
+			return;
+		}
+
+		// Otherwise, render the entire command tree
+		let msg = [tagify(logEntry.tags)];
+
 		if (logEntry.message) {
 			msg.push(
 				...messageRecordToLines(logEntry.message).map(
@@ -136,16 +164,21 @@ export class DriverLogger extends ZWaveLoggerBase<DriverLogContext> {
 
 		try {
 			// If possible, include information about the CCs
-			if (isCommandClassContainer(message)) {
+			if (isCCContainer) {
 				// Remove the default payload message and draw a bracket
 				msg = msg.filter((line) => !line.startsWith("│ payload:"));
 
-				const logCC = (cc: CommandClass, indent: number = 0) => {
+				const logCC = (
+					cc: CommandClass,
+					indent: number = 0,
+				) => {
 					const isEncapCC = isEncapsulatingCommandClass(cc)
 						|| isMultiEncapsulatingCommandClass(cc);
 					const loggedCC = cc.toLogEntry(this.driver);
 					msg.push(
-						" ".repeat(indent * 2) + "└─" + tagify(loggedCC.tags),
+						" ".repeat(indent * 2)
+							+ "└─"
+							+ tagify(loggedCC.tags),
 					);
 
 					indent++;
@@ -197,7 +230,7 @@ export class DriverLogger extends ZWaveLoggerBase<DriverLogContext> {
 			if (queue.length > 0) {
 				for (const trns of queue.transactions) {
 					// TODO: This formatting should be shared with the other logging methods
-					const node = trns.message.getNodeUnsafe(this.driver);
+					const node = trns.message.tryGetNode(this.driver);
 					const prefix = trns.message.type === MessageType.Request
 						? "[REQ]"
 						: "[RES]";
@@ -209,12 +242,14 @@ export class DriverLogger extends ZWaveLoggerBase<DriverLogContext> {
 							)
 						}]`
 						: "";
-					const command = isCommandClassContainer(trns.message)
-						? ` (${trns.message.command.constructor.name})`
+					const command = containsCC(trns.message)
+						? `: ${trns.message.command.constructor.name}`
 						: "";
 					message += `\n· ${prefix} ${
 						FunctionType[trns.message.functionType]
-					}${command}${postfix}`;
+					}${command}${postfix} (P: ${
+						getEnumMemberName(MessagePriority, trns.priority)
+					})`;
 				}
 			} else {
 				message += " (empty)";

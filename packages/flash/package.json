@@ -1,53 +1,53 @@
 {
   "name": "@zwave-js/flash",
-  "version": "12.0.0-beta.0",
+  "version": "15.21.0",
   "description": "zwave-js: firmware flash utility",
   "keywords": [],
   "publishConfig": {
     "access": "public"
   },
+  "type": "module",
   "main": "build/cli.js",
+  "sideEffects": false,
   "files": [
     "bin/",
-    "build/**/*.{js,d.ts,map}"
+    "build/**/*.{js,cjs,mjs,d.ts,d.cts,d.mts,map}",
+    "build/**/package.json"
   ],
-  "bin": "bin/flash.js",
+  "bin": "bin/flash.mjs",
   "author": {
     "name": "AlCalzone",
     "email": "d.griesel@gmx.net"
   },
   "license": "MIT",
-  "homepage": "https://github.com/AlCalzone/node-zwave-js#readme",
+  "homepage": "https://github.com/zwave-js/zwave-js#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/AlCalzone/node-zwave-js.git"
+    "url": "git+https://github.com/zwave-js/zwave-js.git"
   },
   "bugs": {
-    "url": "https://github.com/AlCalzone/node-zwave-js/issues"
+    "url": "https://github.com/zwave-js/zwave-js/issues"
   },
   "funding": {
     "url": "https://github.com/sponsors/AlCalzone/"
   },
   "engines": {
-    "node": ">= 18"
+    "node": ">= 20"
   },
   "dependencies": {
     "@zwave-js/core": "workspace:*",
-    "fs-extra": "^10.1.0",
-    "yargs": "^17.7.2",
+    "pathe": "^2.0.3",
+    "yargs": "^18.0.0",
     "zwave-js": "workspace:*"
   },
   "scripts": {
     "build": "tsc -b tsconfig.build.json --pretty",
-    "clean": "del-cli build/ \"*.tsbuildinfo\"",
-    "lint:ts": "eslint --cache --ext .ts \"src/**/*.ts\"",
-    "lint:ts:fix": "yarn run lint:ts --fix"
+    "clean": "del-cli build/ \"*.tsbuildinfo\""
   },
   "devDependencies": {
-    "@types/fs-extra": "^9.0.13",
-    "@types/node": "^14.18.52",
-    "@types/yargs": "^17.0.24",
-    "del-cli": "^5.0.0",
-    "typescript": "5.1.6"
+    "@types/node": "^20.19.23",
+    "@types/yargs": "^17.0.34",
+    "del-cli": "^7.0.0",
+    "typescript": "5.9.3"
   }
 }

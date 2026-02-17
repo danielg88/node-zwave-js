@@ -5,12 +5,31 @@ The driver is the core of this library. It controls the serial interface, handle
 ## Constructor
 
 ```ts
-new (port: string, options?: ZWaveOptions) => Driver
+new (
+	port: string,
+	...optionsAndPresets: PartialZWaveOptions[]
+) => Driver
 ```
 
 The first constructor argument is the address of the serial port. On Windows, this is similar to `"COM3"`. On Linux this has the form `/dev/ttyAMA0` (or similar). Alternatively, you can connect to a serial port that is hosted over TCP (for example with the `ser2net` utility), see [Remote serial port over TCP](usage/tcp-connection.md).
 
-For more control, the constructor accepts an optional options object as the second argument. See [`ZWaveOptions`](#ZWaveOptions) for a detailed description.
+For most scenarios the default configuration should be sufficient. For more control, the constructor optionally accepts a list of options objects or presets. Multiple sets of options are deep-merged where the later ones have higher priority. `PartialZWaveOptions` are a subset of [`ZWaveOptions`](#ZWaveOptions), allowing you to specify just what's necessary.
+
+Some curated presets are included in the library:
+
+| Preset                   | Description                                                                                                                                                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SAFE_MODE`              | Increases several timeouts to be able to deal with controllers and/or nodes that have severe trouble communicating. This should not be enabled permanently, as it can decrease the performance of the network significantly                                                                       |
+| `NO_CONTROLLER_RECOVERY` | Disables the unresponsive controller recovery to be able to deal with controllers that frequently become unresponsive for seemingly no reason. This is meant as a last resort for unstable 500 series controllers, but will result in failed commands and nodes that randomly get marked as dead. |
+| `BATTERY_SAVE`           | Sends battery powered nodes to sleep more quickly in order to save battery.                                                                                                                                                                                                                       |
+| `AWAKE_LONGER`           | Sends battery powered nodes to sleep less quickly to give applications more time between interactions.                                                                                                                                                                                            |
+
+These can be used like this:
+
+```ts
+import { Driver, driverPresets } from "zwave-js"; // Or from "zwave-js/Utils"
+const driver = new Driver("/path/to/serial", driverPresets.BATTERY_SAVE);
+```
 
 ## Driver methods
 
@@ -274,7 +293,7 @@ Configures a new set of preferred sensor scales without having to restart the dr
 ### `updateOptions`
 
 ```ts
-updateOptions(options: DeepPartial<EditableZWaveOptions>): void
+updateOptions(options: EditableZWaveOptions): void
 ```
 
 Updates a subset of the driver options without having to restart the driver. The following properties from [`ZWaveOptions`](#ZWaveOptions) are supported:
@@ -286,6 +305,45 @@ Updates a subset of the driver options without having to restart the driver. The
 - `logConfig`
 - `preferences`
 - `userAgent` (behaves like `updateUserAgent`)
+
+### Updating the firmware of the Z-Wave module (OTW)
+
+```ts
+firmwareUpdateOTW(data: Buffer | FirmwareUpdateInfo): Promise<OTWFirmwareUpdateResult>
+```
+
+> [!WARNING] We don't take any responsibility if devices upgraded using Z-Wave JS don't work after an update. Always double-check that the correct update is about to be installed.
+
+Besides the raw firmware image, you can also pass a `FirmwareUpdateInfo` object as returned from the [`getAvailableFirmwareUpdates` controller method](api/controller.md#getavailablefirmwareupdates). In that case, the firmware image will automatically be downloaded and validated before performing the update.
+
+Performs an over-the-wire (OTW) firmware update for the Z-Wave module (controller) using the given firmware image. To do so, the device gets put in bootloader mode where a new firmware image can be uploaded. This method can be called in bootloader mode, while connected to a Serial API controller, or with a CLI based firmware that has an option to return to bootloader.
+
+> [!WARNING] A failure during this process may leave your controller in recovery mode, rendering it unusable until a correct firmware image is uploaded.
+
+To keep track of the update progress, use the [`"firmware update progress"` and `"firmware update finished"` driver events](api/driver#quotfirmware-update-progressquot).
+
+> [!NOTE] In case of a communication issue (checksum, dropped frames, etc.), Z-Wave JS will retry the upgrade up to the configured number of times. In this case, the progress can jump back to 0.
+
+The return value indicates whether the update was successful and includes an error code that can be used to determine the reason for a failure. This is the same information that is emitted using the `"firmware update finished"` event:
+
+<!-- #import OTWFirmwareUpdateResult from "zwave-js" -->
+
+```ts
+interface OTWFirmwareUpdateResult {
+	success: boolean;
+	status: OTWFirmwareUpdateStatus;
+	/** The bootloader error code, if available when the update fails */
+	errorCode?: number;
+}
+```
+
+### `isOTWFirmwareUpdateInProgress`
+
+```ts
+isOTWFirmwareUpdateInProgress(): boolean;
+```
+
+Return whether a firmware update is in progress for the Z-Wave module / controller.
 
 ### `checkForConfigUpdates`
 
@@ -303,7 +361,31 @@ installConfigUpdate(): Promise<boolean>
 
 Checks whether there is a compatible update for the currently installed config package and tries to install it. Returns `true` when an update was installed, `false` otherwise.
 
+This requires an external configuration directory to be configured using the `deviceConfigExternalDir` driver option or the `ZWAVEJS_EXTERNAL_CONFIG` environment variable.
+
 > [!NOTE] Although the updated config gets loaded after the update, bugfixes and changes to device configuration generally require either a driver restart or re-interview of the changed devices to take effect.
+
+Disable sending usage statistics.
+
+### Background RSSI (noise) monitoring
+
+Z-Wave JS periodically measures the background RSSI (noise level) to provide insights about the network environment. By default, this is done only when the queue is idle for several seconds, and repeated at 30s intervals. It can be desirable to get quicker feedback about the noise levels at a certain location, for example when trying to find a good location for a new node or repeater. To achive that, you can enable frequent RSSI monitoring.
+
+### `enableFrequentRSSIMonitoring`
+
+```ts
+enableFrequentRSSIMonitoring(durationMs: number): void
+```
+
+Enables frequent background RSSI monitoring for a given amount of milliseconds. During this time, the background RSSI will be measured every 2 seconds, but only when the queue is idle. The readings will be emitted as statistics event as usual.
+
+### `disableFrequentRSSIMonitoring`
+
+```ts
+disableFrequentRSSIMonitoring(): void
+```
+
+Disables frequent background RSSI monitoring.
 
 ## Driver properties
 
@@ -358,6 +440,14 @@ readonly statisticsEnabled: boolean
 
 Returns whether reporting usage statistics is currently enabled.
 
+### `isFrequentRSSIMonitoringEnabled`
+
+```ts
+readonly isFrequentRSSIMonitoringEnabled: boolean
+```
+
+Returns whether frequent background RSSI monitoring is currently enabled.
+
 ### `userAgent`
 
 ```ts
@@ -372,12 +462,70 @@ The `Driver` class inherits from the Node.js [EventEmitter](https://nodejs.org/a
 
 | Event                | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `"error"`            | Is emitted when the underlying serial port emits an error or invalid data is received. You **must** add a listener for this event, otherwise unhandled `"error"` events will crash your application!                                                                                                                                                                                                                                                                             |
+| `"error"`            | Is emitted when the underlying serial port emits an error or invalid data is received.                                                                                                                                                                                                                                                                                                                                                                                           |
 | `"driver ready"`     | Is emitted after the controller interview is completed but before the node interview is started.                                                                                                                                                                                                                                                                                                                                                                                 |
 | `"all nodes ready"`  | Is emitted when all nodes are safe to be used (i.e. the `"ready"` event has been emitted for all nodes).                                                                                                                                                                                                                                                                                                                                                                         |
 | `"bootloader ready"` | Is emitted when the controller is in recovery mode (e.g. after a failed firmware upgrade) and the bootloader has been entered. This behavior is opt-in using the `allowBootloaderOnly` flag of the [`ZWaveOptions`](#ZWaveOptions). If it is, the driver instance will only be good for interacting with the bootloader, e.g. for flashing a new image. The `"driver ready"` event will not be emitted and commands attempting to talk to the serial API will fail in this mode. |
 
 In addition, the driver forwards events for all nodes, so they don't have to be registered on each node individually. See [`ZWaveNode` events](api/node.md#zwavenode-events) for details.
+
+### `"firmware update progress"`
+
+```ts
+(progress: OTWFirmwareUpdateProgress) => void
+```
+
+An OTW firmware update has made progress. The callback arguments gives information about the progress of the update:
+
+<!-- #import OTWFirmwareUpdateProgress from "zwave-js" -->
+
+```ts
+interface OTWFirmwareUpdateProgress {
+	/** How many fragments of the firmware update have been transmitted. Together with `totalFragments` this can be used to display progress. */
+	sentFragments: number;
+	/** How many fragments the firmware update consists of. */
+	totalFragments: number;
+	/** The total progress of the firmware update in %, rounded to two digits. */
+	progress: number;
+}
+```
+
+### `"firmware update finished"`
+
+```ts
+(result: OTWFirmwareUpdateResult) => void;
+```
+
+The firmware update process is finished. The `result` argument looks like this indicates whether the update was successful:
+
+<!-- #import OTWFirmwareUpdateResult from "zwave-js" -->
+
+```ts
+interface OTWFirmwareUpdateResult {
+	success: boolean;
+	status: OTWFirmwareUpdateStatus;
+	/** The bootloader error code, if available when the update fails */
+	errorCode?: number;
+}
+```
+
+Its `status` property contains more details on potential errors.
+
+<!-- #import OTWFirmwareUpdateStatus from "zwave-js" -->
+
+```ts
+enum OTWFirmwareUpdateStatus {
+	Error_Timeout = 0,
+	/** The maximum number of retry attempts for a firmware fragments were reached */
+	Error_RetryLimitReached,
+	/** The update was aborted by the bootloader */
+	Error_Aborted,
+	/** This controller does not support firmware updates */
+	Error_NotSupported,
+
+	OK = 0xff,
+}
+```
 
 ## Interfaces
 
@@ -392,12 +540,12 @@ interface FileSystem {
 	ensureDir(path: string): Promise<void>;
 	writeFile(
 		file: string,
-		data: string | Buffer,
-		options?: {
-			encoding: string;
-		} | string,
+		data: string | BytesView,
+		options?:
+			| { encoding: BufferEncoding }
+			| BufferEncoding,
 	): Promise<void>;
-	readFile(file: string, encoding: string): Promise<string>;
+	readFile(file: string, encoding: BufferEncoding): Promise<string>;
 	pathExists(path: string): Promise<boolean>;
 }
 ```
@@ -418,14 +566,15 @@ interface LogConfig {
 	nodeFilter?: number[];
 	filename: string;
 	forceConsole: boolean;
+	showLogo?: boolean;
+	raw?: boolean;
 }
 ```
 
 By default, Z-Wave JS has two internal transports, a file transport and a console transport. Both share the following options:
 
 - `enable`: If `false`, the internal transports will be disabled. Default: `true`.
-- `level`: The loglevel, ranging from `"error"` to `"silly"`, based on the `npm` [loglevels](https://github.com/winstonjs/triple-beam/blob/master/config/npm.js). The default is `"debug"` or whatever is configured with the `LOGLEVEL` environment variable.
-  \
+- `level`: The loglevel, ranging from `"error"` to `"silly"`, based on the `npm` [loglevels](https://github.com/winstonjs/triple-beam/blob/master/config/npm.js). The default is `"debug"` or whatever is configured with the `LOGLEVEL` environment variable.\
   For convenience, the numeric loglevels `0` (`"error"`) to `6` (`"silly"`) can be used instead, but will be converted to their string counterpart internally.
 - `nodeFilter`: If set, only messages regarding the given node IDs are logged
 
@@ -440,6 +589,8 @@ The **file transport** can be configured with the following properties:
 The **console transport** has the following options:
 
 - `forceConsole`: In order to reduce the CPU load, `zwave-js` does not log to the console if it is not connected to a TTY or if logging to file is enabled. By setting this option to `true`, these checks will be skipped and all logs will be printed to the console, Default: `false`.
+- `showLogo`: By default, Z-Wave JS prints an ASCII logo on driver startup. Setting this to `false` will disable the logo. Default: `true`.
+- `raw`: Z-Wave JS logging is optimized for human readability. This implies formatting Z-Wave commands, even when using a transport without custom formatting. When setting `raw` to `true`, Z-Wave commands will instead be rendered as JSON.
 
 Using the `transports` option, providing custom [`winston`](https://github.com/winstonjs/winston) log transports is also possible. See [Custom log transports](usage/log-transports.md) for details. These will be used **in addition** to the internal transports. If that is not desired, disable them by setting `enabled` to `false`.
 
@@ -470,6 +621,7 @@ interface SendMessageOptions {
 	 * For multi-stage messages, the callback may be called multiple times.
 	 */
 	onTXReport?: (report: TXReport) => void;
+
 	/** Will be called when the transaction for this message progresses. */
 	onProgress?: TransactionProgressListener;
 }
@@ -563,8 +715,6 @@ TX status reports are supported by the more modern controllers and contain detai
 interface TXReport {
 	/** Transmission time in ticks (multiples of 10ms) */
 	txTicks: number;
-	/** Number of repeaters used in the route to the destination, 0 for direct range */
-	numRepeaters: number;
 	/** RSSI value of the acknowledgement frame */
 	ackRSSI?: RSSI;
 	/** RSSI values of the incoming acknowledgement frame, measured by repeater 0...3 */
@@ -624,10 +774,10 @@ enum RssiError {
 
 ```ts
 enum ProtocolDataRate {
-	ZWave_9k6 = 1,
-	ZWave_40k = 2,
-	ZWave_100k = 3,
-	LongRange_100k = 4,
+	ZWave_9k6 = 0x01,
+	ZWave_40k = 0x02,
+	ZWave_100k = 0x03,
+	LongRange_100k = 0x04,
 }
 ```
 
@@ -674,29 +824,47 @@ This interface specifies the optional options object that is passed to the `Driv
 <!-- #import ZWaveOptions from "zwave-js" with comments -->
 
 ````ts
-interface ZWaveOptions extends ZWaveHostOptions {
+interface ZWaveOptions {
 	/** Specify timeouts in milliseconds */
 	timeouts: {
 		/** how long to wait for an ACK */
-		ack: number; // >=1, default: 1000 ms
+		ack: number; // >=1, default: 1600 ms
 
 		/** not sure */
 		byte: number; // >=1, default: 150 ms
 
 		/**
-		 * How long to wait for a controller response. Usually this timeout should never elapse,
-		 * so this is merely a safeguard against the driver stalling.
+		 * How long to wait for a controller response. Usually this should never elapse, but when it does,
+		 * the driver will abort the transmission and try to recover the controller if it is unresponsive.
 		 */
-		response: number; // [500...20000], default: 10000 ms
+		response: number; // [500...60000], default: 10000 ms
 
-		/** How long to wait for a callback from the host for a SendData[Multicast]Request */
-		sendDataCallback: number; // >=10000, default: 65000 ms
+		/**
+		 * How long to wait for a callback from the host for a SendData[Multicast]Request
+		 * before aborting the transmission.
+		 */
+		sendDataAbort: number; // >=5000, <=(sendDataCallback - 5000), default: 20000 ms
+
+		/**
+		 * How long to wait for a callback from the host for a SendData[Multicast]Request
+		 * before considering the controller unresponsive.
+		 */
+		sendDataCallback: number; // >=10000, default: 30000 ms
 
 		/** How much time a node gets to process a request and send a response */
 		report: number; // [500...10000], default: 1000 ms
 
 		/** How long generated nonces are valid */
 		nonce: number; // [3000...20000], default: 5000 ms
+
+		/** How long to wait before retrying a command when the controller is jammed */
+		retryJammed: number; // [10...5000], default: 1000 ms
+
+		/**
+		 * How long to wait without pending commands before sending a node back to sleep.
+		 * Should be as short as possible to save battery, but long enough to give applications time to react.
+		 */
+		sendToSleep: number; // [10...5000], default: 250 ms
 
 		/**
 		 * **!!! INTERNAL !!!**
@@ -730,10 +898,23 @@ interface ZWaveOptions extends ZWaveHostOptions {
 		/** How often the driver should try sending SendData commands before giving up */
 		sendData: number; // [1...5], default: 3
 
+		/** How often the driver should retry SendData commands while the controller is jammed */
+		sendDataJammed: number; // [1...10], default: 5
+
 		/**
 		 * How many attempts should be made for each node interview before giving up
 		 */
 		nodeInterview: number; // [1...10], default: 5
+
+		/**
+		 * How many attempts should be made to include a SmartStart node before giving up
+		 */
+		smartStartInclusion: number; // [1...25], default: 5
+
+		/**
+		 * How many attempts should be made for OTW firmware updates before giving up
+		 */
+		firmwareUpdateOTW: number; // [1...5], default: 3
 	};
 
 	/**
@@ -758,11 +939,46 @@ interface ZWaveOptions extends ZWaveHostOptions {
 		 * Default: `false` (automatic interviews enabled)
 		 */
 		disableOnNodeAdded?: boolean;
+
+		/**
+		 * Automatically apply recommended parameter values from device configuration files during node interview.
+		 *
+		 * When enabled, Z-Wave JS will check if any parameters have recommended values defined in the device config
+		 * and automatically set them only if the current value equals the default value AND the current value differs
+		 * from the recommended value. This ensures that user-modified parameters are not overwritten.
+		 *
+		 * This feature is opt-in to avoid unexpected parameter changes.
+		 *
+		 * Default: `false`
+		 */
+		applyRecommendedConfigParamValues?: boolean;
+	};
+
+	/** Host abstractions allowing Z-Wave JS to run on different platforms */
+	host?: {
+		/**
+		 * Specifies which bindings are used to access the file system when
+		 * reading or writing the cache, or loading device configuration files.
+		 */
+		fs?: FileSystem;
+
+		/**
+		 * Specifies which bindings are used interact with serial ports.
+		 */
+		serial?: Serial;
+
+		/**
+		 * Specifies which bindings are used to interact with the database used to store the cache.
+		 */
+		db?: DatabaseFactory;
+
+		/**
+		 * Specifies the logging implementation to be used
+		 */
+		log?: LogFactory;
 	};
 
 	storage: {
-		/** Allows you to replace the default file system driver used to store and read the cache */
-		driver: FileSystem;
 		/** Allows you to specify a different cache directory */
 		cacheDir: string;
 		/**
@@ -770,6 +986,15 @@ interface ZWaveOptions extends ZWaveHostOptions {
 		 * Can also be set with the ZWAVEJS_LOCK_DIRECTORY env variable.
 		 */
 		lockDir?: string;
+
+		/**
+		 * Allows you to specify a directory where the embedded device configuration files are stored.
+		 * When set, the configuration files can automatically be updated using `Driver.installConfigUpdate()`
+		 * without having to update the npm packages.
+		 * Can also be set using the ZWAVEJS_EXTERNAL_CONFIG env variable.
+		 */
+		deviceConfigExternalDir?: string;
+
 		/**
 		 * Allows you to specify a directory where device configuration files can be loaded from with higher priority than the included ones.
 		 * This directory does not get indexed and should be used sparingly, e.g. for testing.
@@ -788,13 +1013,21 @@ interface ZWaveOptions extends ZWaveHostOptions {
 	};
 
 	/**
-	 * Specify the security keys to use for encryption. Each one must be a Buffer of exactly 16 bytes.
+	 * Specify the security keys to use for encryption (Z-Wave Classic). Each one must be a Buffer of exactly 16 bytes.
 	 */
 	securityKeys?: {
-		S2_Unauthenticated?: Buffer;
-		S2_Authenticated?: Buffer;
-		S2_AccessControl?: Buffer;
-		S0_Legacy?: Buffer;
+		S2_AccessControl?: BytesView;
+		S2_Authenticated?: BytesView;
+		S2_Unauthenticated?: BytesView;
+		S0_Legacy?: BytesView;
+	};
+
+	/**
+	 * Specify the security keys to use for encryption (Z-Wave Long Range). Each one must be a Buffer of exactly 16 bytes.
+	 */
+	securityKeysLongRange?: {
+		S2_AccessControl?: BytesView;
+		S2_Authenticated?: BytesView;
 	};
 
 	/**
@@ -802,6 +1035,13 @@ interface ZWaveOptions extends ZWaveHostOptions {
 	 * If not given, nodes won't be included using S2, unless matching provisioning entries exists.
 	 */
 	inclusionUserCallbacks?: InclusionUserCallbacks;
+
+	/**
+	 * Defines the callbacks that are necessary to trigger user interaction during S2 bootstrapping when joining a network.
+	 * If not given, joining a network with S2 may not be possible, unless the application handles
+	 * displaying the DSK to the user on its own.
+	 */
+	joinNetworkUserCallbacks?: JoinNetworkUserCallbacks;
 
 	/**
 	 * Some SET-type commands optimistically update the current value to match the target value
@@ -826,14 +1066,42 @@ interface ZWaveOptions extends ZWaveHostOptions {
 	 */
 	emitValueUpdateAfterSetValue?: boolean;
 
-	/**
-	 * Soft Reset is required after some commands like changing the RF region or restoring an NVM backup.
-	 * Because it may be problematic in certain environments, we provide the user with an option to opt out.
-	 * Default: `true,` except when ZWAVEJS_DISABLE_SOFT_RESET env variable is set.
-	 *
-	 * **Note:** This option has no effect on 700+ series controllers. For those, soft reset is always enabled.
-	 */
-	enableSoftReset?: boolean;
+	features: {
+		/**
+		 * Soft Reset is required after some commands like changing the RF region or restoring an NVM backup.
+		 * Because it may be problematic in certain environments, we provide the user with an option to opt out.
+		 * Default: `true,` except when ZWAVEJS_DISABLE_SOFT_RESET env variable is set.
+		 *
+		 * **Note:** This option has no effect on 700+ series controllers. For those, soft reset is always enabled.
+		 */
+		softReset?: boolean;
+
+		/**
+		 * When enabled, the driver attempts to detect when the controller becomes unresponsive (meaning it did not
+		 * respond within the configured timeout) and performs appropriate recovery actions.
+		 *
+		 * This includes the following scenarios:
+		 * * A command was not acknowledged by the controller
+		 * * The callback for a Send Data command was not received, even after aborting a timed out transmission
+		 *
+		 * In certain environments however, this feature can interfere with the normal operation more than intended,
+		 * so it can be disabled. However disabling it means that commands can fail unnecessarily and nodes can be
+		 * incorrectly marked as dead.
+		 *
+		 * Default: `true`, except when the ZWAVEJS_DISABLE_UNRESPONSIVE_CONTROLLER_RECOVERY env variable is set.
+		 */
+		unresponsiveControllerRecovery?: boolean;
+		/**
+		 * Z-Wave JS normally uses all Command Classes it implements and responds to version queries for all of them.
+		 *
+		 * However, some Command Classes come with certification requirements that might not be fulfilled by the application.
+		 * To allow for deploying products based on Z-Wave JS without having to implement all of them,
+		 * this option allows you to disable certain Command Classes. Z-Wave JS will act as if the specified Command Classes are not implemented.
+		 *
+		 * Note that this only affects a subset of CCs that is not mandatory.
+		 */
+		disableCommandClasses: CommandClasses[];
+	};
 
 	preferences: {
 		/**
@@ -863,6 +1131,16 @@ interface ZWaveOptions extends ZWaveHostOptions {
 		 * ```
 		 */
 		scales: Partial<Record<string | number, string | number>>;
+
+		/**
+		 * When enabled, notification events that include a user ID (like `Keypad unlock operation`)
+		 * will be enriched with the corresponding user code status and user code (if available).
+		 *
+		 * **WARNING:** User codes are sensitive information. Take care not to log or expose them unintentionally.
+		 *
+		 * Default: `false`
+		 */
+		lookupUserIdInNotificationEvents?: boolean;
 	};
 
 	/**
@@ -874,12 +1152,49 @@ interface ZWaveOptions extends ZWaveHostOptions {
 		/** The RF region the radio should be tuned to. */
 		region?: RFRegion;
 
+		/**
+		 * Whether LR-capable regions should automatically be preferred over their corresponding non-LR regions, e.g. `USA` -> `USA (Long Range)`.
+		 * This also overrides the `rf.region` setting if the desired region is not LR-capable.
+		 *
+		 * Default: true.
+		 */
+		preferLRRegion?: boolean;
+
 		txPower?: {
-			/** The desired TX power in dBm. */
-			powerlevel: number;
+			/**
+			 * The desired TX power in dBm, or "auto" to automatically apply the legal limits whenever the RF region is changed.
+			 *
+			 * The "auto" setting has two caveats:
+			 *   - It will only apply when actually changing the region (e.g. from `Europe` to `USA`), but not when
+			 *     switching from a non-LR region to the corresponding LR region (e.g. from `Europe` to `Europe (Long Range)`).
+			 *   - It requires the legal limits for the configured RF region to be known. Currently, this
+			 *     is only the case for Europe and the USA.
+			 */
+			powerlevel: number | "auto";
+
 			/** A hardware-specific calibration value. */
-			measured0dBm: number;
+			measured0dBm?: number;
 		};
+
+		/**
+		 * The desired max. powerlevel setting for Z-Wave Long Range in dBm, or "auto" to automatically apply the legal limits whenever the RF region is changed.
+		 *
+		 * The "auto" setting has two caveats:
+		 *   - It will only apply when actually changing the region (e.g. from `Europe` to `USA`), but not when
+		 *     switching from a non-LR region to the corresponding LR region (e.g. from `Europe` to `Europe (Long Range)`).
+		 *   - It requires the legal limits for the configured RF region to be known. Currently, this
+		 *     is only the case for Europe and the USA.
+		 */
+		maxLongRangePowerlevel?: number | "auto";
+
+		/**
+		 * The desired channel to use for Z-Wave Long Range.
+		 * Auto may be unsupported by the controller and will be ignored in that case.
+		 */
+		longRangeChannel?:
+			| LongRangeChannel.A
+			| LongRangeChannel.B
+			| LongRangeChannel.Auto;
 	};
 
 	apiKeys?: {
@@ -888,16 +1203,22 @@ interface ZWaveOptions extends ZWaveHostOptions {
 	};
 
 	/**
-	 * Normally, the driver expects to start in Serial API mode and enter the bootloader on demand. If in bootloader,
-	 * it will try to exit it and enter Serial API mode again.
+	 * Determines how the driver should be have when it encounters a controller that is in bootloader mode
+	 * and when the Serial API is not available (yet).
+	 * This can be useful when a controller may be stuck in bootloader mode, or when the application
+	 * wants to operate in bootloader mode anyways.
 	 *
-	 * However there are situations where a controller may be stuck in bootloader mode and no Serial API is available.
-	 * In this case, the driver startup will fail, unless this option is set to `true`.
+	 * The following options exist:
+	 * - `recover`: Z-Wave JS will attempt to recover the controller from bootloader mode.
+	 *   If this does not succeed, the driver startup will fail.
+	 * - `allow`: Z-Wave JS will attempt to recover the controller from bootloader mode.
+	 *   If this does not succeed, the driver will continue to operate in bootloader mode,
+	 *   e.g. for flashing a new image. Commands attempting to talk to the serial API will fail.
+	 * - `stay`: Z-Wave JS will NOT attempt to recover the controller from bootlaoder mode.
 	 *
-	 * If it is, the driver instance will only be good for interacting with the bootloader, e.g. for flashing a new image.
-	 * Commands attempting to talk to the serial API will fail.
+	 * Default: `recover`
 	 */
-	allowBootloaderOnly?: boolean;
+	bootloaderMode?: "recover" | "allow" | "stay";
 
 	/**
 	 * An object with application/module/component names and their versions.
@@ -905,14 +1226,30 @@ interface ZWaveOptions extends ZWaveHostOptions {
 	 */
 	userAgent?: Record<string, string>;
 
+	/**
+	 * Specify application-specific information to use in queries from other devices
+	 */
+	vendor?: {
+		manufacturerId: number;
+		productType: number;
+		productId: number;
+
+		/** The version of the hardware the application is running on. Can be omitted if unknown. */
+		hardwareVersion?: number;
+
+		/** The icon type to use for installers. Default: 0x0500 - Generic Gateway */
+		installerIcon?: number;
+		/** The icon type to use for users. Default: 0x0500 - Generic Gateway */
+		userIcon?: number;
+	};
+
 	/** DO NOT USE! Used for testing internally */
 	testingHooks?: {
-		serialPortBinding?: typeof SerialPort;
 		/**
 		 * A hook that allows accessing the serial port instance after opening
 		 * and before interacting with it.
 		 */
-		onSerialPortOpen?: (port: ZWaveSerialPortBase) => Promise<void>;
+		onSerialPortOpen?: (port: ZWaveSerialStream) => Promise<void>;
 
 		/**
 		 * Set this to true to skip the controller identification sequence.
@@ -925,9 +1262,10 @@ interface ZWaveOptions extends ZWaveHostOptions {
 		skipNodeInterview?: boolean;
 
 		/**
-		 * Set this to true to skip checking if the controller is in bootloader mode
+		 * Set this to true to skip checking if the Z-Wave is in bootloader mode,
+		 * running a Serial API, or an end device CLI.
 		 */
-		skipBootloaderCheck?: boolean;
+		skipFirmwareIdentification?: boolean;
 
 		/**
 		 * Set this to false to skip loading the configuration files. Default: `true`..

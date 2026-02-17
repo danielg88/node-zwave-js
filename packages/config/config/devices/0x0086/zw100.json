@@ -56,6 +56,7 @@
 		},
 		{
 			"#": "3",
+			"$purpose": "motion_clear_delay",
 			"label": "PIR Sensor Timeout",
 			"valueSize": 2,
 			"minValue": 10,
@@ -64,12 +65,12 @@
 		},
 		{
 			"#": "4",
+			"$purpose": "motion_sensitivity",
 			"label": "PIR Sensitivity",
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 5,
-			"defaultValue": 5,
-			"unsigned": true
+			"defaultValue": 5
 		},
 		{
 			"#": "5",
@@ -90,7 +91,7 @@
 		},
 		{
 			"#": "39",
-			"$import": "templates/aeotec_template.json#low_battery_threshold",
+			"$import": "templates/aeotec_template.json#reporting_threshold.low_battery",
 			"defaultValue": 20
 		},
 		{
@@ -100,6 +101,7 @@
 		{
 			"#": "41[0xffff]",
 			"$if": "firmwareVersion <= 1.6",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Change Threshold",
 			"valueSize": 2,
 			"minValue": 10,
@@ -116,9 +118,10 @@
 		{
 			"#": "41[0xffff00]",
 			"$if": "firmwareVersion > 1.6 && firmwareVersion <= 1.9",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Change Threshold",
-			"unit": "0.1 °C/°F",
 			"valueSize": 3,
+			"unit": "0.1 °C/°F",
 			"minValue": 10,
 			"maxValue": 2120,
 			"defaultValue": 20
@@ -133,9 +136,10 @@
 		{
 			"#": "41[0xffff0000]",
 			"$if": "firmwareVersion >= 1.10",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Change Threshold",
-			"unit": "0.1 °C/°F",
 			"valueSize": 4,
+			"unit": "0.1 °C/°F",
 			"minValue": 10,
 			"maxValue": 2120,
 			"defaultValue": 20
@@ -143,12 +147,14 @@
 		{
 			"#": "42",
 			"$import": "~/templates/master_template.json#base_1-100_nounit",
+			"$purpose": "reporting_threshold.humidity",
 			"label": "Humidity Change Threshold",
 			"unit": "%",
 			"defaultValue": 10
 		},
 		{
 			"#": "43",
+			"$purpose": "reporting_threshold.brightness",
 			"label": "Luminance Change Threshold",
 			"valueSize": 2,
 			"unit": "lux",
@@ -159,6 +165,7 @@
 		{
 			"#": "44",
 			"$import": "~/templates/master_template.json#base_1-100_nounit",
+			"$purpose": "reporting_threshold.battery",
 			"label": "Battery Level Threshold",
 			"unit": "%",
 			"defaultValue": 10
@@ -296,8 +303,7 @@
 			"unit": "lux",
 			"minValue": 0,
 			"maxValue": 30000,
-			"defaultValue": 1000,
-			"unsigned": true
+			"defaultValue": 1000
 		},
 		{
 			"#": "54",
@@ -306,8 +312,7 @@
 			"unit": "lux",
 			"minValue": 0,
 			"maxValue": 30000,
-			"defaultValue": 100,
-			"unsigned": true
+			"defaultValue": 100
 		},
 		{
 			"#": "55",
@@ -315,8 +320,7 @@
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 11,
-			"defaultValue": 8,
-			"unsigned": true
+			"defaultValue": 8
 		},
 		{
 			"#": "56",
@@ -324,8 +328,7 @@
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 11,
-			"defaultValue": 4,
-			"unsigned": true
+			"defaultValue": 4
 		},
 		{
 			"#": "57[0xff00]",
@@ -408,7 +411,6 @@
 			"label": "LED Blinking",
 			"valueSize": 1,
 			"defaultValue": 1,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -416,7 +418,7 @@
 					"value": 0
 				},
 				{
-					"label": "Disable (only when PIR is triggered)",
+					"label": "Disable (Only when PIR is triggered)",
 					"value": 1
 				},
 				{
@@ -526,6 +528,7 @@
 		{
 			"#": "201[0xff00]",
 			"$if": "firmwareVersion >= 1.6",
+			"$purpose": "calibration.temperature",
 			"label": "Temperature Calibration Offset",
 			"valueSize": 2,
 			"unit": "0.1 °C/°F",
@@ -536,6 +539,7 @@
 		{
 			"#": "202",
 			"$if": "firmwareVersion >= 1.6",
+			"$purpose": "calibration.humidity",
 			"label": "Humidity Sensor Calibration",
 			"valueSize": 1,
 			"unit": "% rH",
@@ -546,6 +550,7 @@
 		{
 			"#": "203",
 			"$if": "firmwareVersion >= 1.6",
+			"$purpose": "calibration.brightness",
 			"label": "Luminance Sensor Calibration",
 			"valueSize": 2,
 			"unit": "lux",
@@ -573,12 +578,14 @@
 	],
 	"compat": {
 		// In the default configuration this device sends Basic CC Sets instead of Binary Sensor Reports
-		"enableBasicSetMapping": true
+		"mapBasicSet": "Binary Sensor",
+		// Querying some values can take a bit longer if certain reports are disabled
+		"reportTimeout": 2000
 	},
 	"metadata": {
-		"inclusion": "Turn the primary controller of Z-Wave network into inclusion mode, short press the product’s Z-Wave button that you can find in the back of the product",
-		"exclusion": "Turn the primary controller of Z-Wave network into exclusion mode, short press the product’s Z-Wave button that you can find in back of the product",
-		"reset": "Press and hold the Z-Wave button that you can find in back of the product for 20 seconds and then release. This procedure should only be used when the primary controller is inoperable",
+		"inclusion": "Short press the Z-Wave button on the back of the product",
+		"exclusion": "Short press the Z-Wave button on the back of the product",
+		"reset": "Press and hold the Z-Wave button on the back of the product for 20 seconds and then release",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=MarketCertificationFiles/1390/Aeon%20Labs%20MultiSensor%206%20manual.pdf"
 	}
 }

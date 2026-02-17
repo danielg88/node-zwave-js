@@ -24,17 +24,18 @@
 	"paramInformation": [
 		{
 			"#": "1",
-			"label": "Temperature Auto Report period setting",
-			"unit": "minutes",
+			"label": "Temperature Auto Report Period Setting",
 			"valueSize": 2,
+			"unit": "minutes",
 			"minValue": 1,
 			"maxValue": 255,
 			"defaultValue": 120
 		},
 		{
 			"#": "2",
-			"label": "Temperature offset for internal sensor",
-			"description": "Temperature offset for internal sensor (-80~+80 Offsets the measured temperature by -8.0°C~+8.0°C)",
+			"$purpose": "calibration.temperature",
+			"label": "Temperature Offset for Internal Sensor",
+			"description": "Temperature offset for internal sensor (-80~+80 Offsets the measured temperature by -8.0 °C~+8.0 °C)",
 			"valueSize": 1,
 			"unit": "1/10 °C",
 			"minValue": -80,
@@ -43,7 +44,7 @@
 		},
 		{
 			"#": "3",
-			"label": "Maximum Set point value",
+			"label": "Maximum Set Point Value",
 			"valueSize": 1,
 			"unit": "°C",
 			"minValue": 5,
@@ -52,7 +53,7 @@
 		},
 		{
 			"#": "4",
-			"label": "Minimum Set point value",
+			"label": "Minimum Set Point Value",
 			"valueSize": 1,
 			"unit": "°C",
 			"minValue": 5,
@@ -61,7 +62,7 @@
 		},
 		{
 			"#": "5",
-			"label": "Frost protection temperature",
+			"label": "Frost Protection Temperature",
 			"valueSize": 1,
 			"unit": "°C",
 			"minValue": 5,
@@ -70,33 +71,21 @@
 		},
 		{
 			"#": "6",
-			"label": "Open window detect function",
-			"valueSize": 1,
-			"defaultValue": 0,
-			"allowManualEntry": false,
-			"options": [
-				{
-					"label": "Disabled",
-					"value": 0
-				},
-				{
-					"label": "Enabled",
-					"value": 1
-				}
-			]
+			"$import": "~/templates/master_template.json#base_enable_disable",
+			"label": "Open Window Detect Function"
 		},
 		{
 			"#": "7",
-			"label": "Open window detect time period",
-			"unit": "minutes",
+			"label": "Open Window Detect Time Period",
 			"valueSize": 1,
+			"unit": "minutes",
 			"minValue": 2,
 			"maxValue": 30,
 			"defaultValue": 15
 		},
 		{
 			"#": "8",
-			"label": "Open window detect temperature drop setting",
+			"label": "Open Window Detect Temperature Drop Setting",
 			"valueSize": 1,
 			"defaultValue": 4,
 			"allowManualEntry": false,
@@ -125,9 +114,9 @@
 		},
 		{
 			"#": "9",
-			"label": "Open window detect delay time select",
-			"unit": "minutes",
+			"label": "Open Window Detect Delay Time Select",
 			"valueSize": 1,
+			"unit": "minutes",
 			"minValue": 10,
 			"maxValue": 60,
 			"defaultValue": 30
@@ -139,14 +128,13 @@
 			"unit": "30 minutes",
 			"minValue": 1,
 			"maxValue": 48,
-			"defaultValue": 8,
-			"unsigned": true
+			"defaultValue": 8
 		}
 	],
 	"metadata": {
-		"inclusion": "1. Put the Z-Wave Controller into inclusion mode.\n2. Press the P button 3 times within 1.5 seconds to put the unit into inclusion mode.",
-		"exclusion": "1. Put the Z-Wave Controller into exclusion mode.\n2. Press the P button 3 times within 1.5 seconds to put the unit into exclusion mode.",
-		"reset": "1. Press the P button 3 times within 1.5 seconds to put the unit into exclusion mode.\n2. Within 1 second of step 1, press the button P again and hold for 5 seconds.\n3. Node ID is excluded. The device reverts to factory default state.",
+		"inclusion": "Press the P button 3 times within 1.5 seconds.",
+		"exclusion": "Press the P button 3 times within 1.5 seconds.",
+		"reset": "Press the P button 3 times within 1.5 seconds. Within 1 second, press the button P again and hold for 5 seconds.",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=product_documents/4641/ZRT-106%20user%20manual.pdf"
 	},
 	"compat": {

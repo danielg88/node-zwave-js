@@ -3,12 +3,13 @@
  * anything they are not supposed to.
  */
 
-import execa from "execa";
+import esMain from "es-main";
+import spawn from "nano-spawn";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
-import { loadTSConfig, projectRoot, repoRoot } from "./tsAPITools";
+import { loadTSConfig, projectRoot, repoRoot } from "./tsAPITools.js";
 
 const reportFile = path.join(repoRoot, ".tmp", "dirty-tests.json");
 
@@ -24,7 +25,7 @@ function getExternalModuleName(node: ts.Node): ts.Expression | undefined {
 			// import "bar"
 			return node.moduleSpecifier;
 		} else if (
-			!node.importClause.isTypeOnly
+			node.importClause.phaseModifier !== ts.SyntaxKind.TypeKeyword
 			// import foo from "bar"
 			&& (!node.importClause.namedBindings
 				// import * as foo from "bar"
@@ -171,20 +172,26 @@ function hash(input: string): string {
 	return hasher.digest("hex");
 }
 
-async function getDiffOutput(): Promise<string> {
-	const gitDiffOutput = (await execa("git", ["status", "--porcelain"]))
-		.stdout;
+async function getDiffOutput(diffBase?: string): Promise<string> {
+	const command = diffBase
+		? ["diff", diffBase, "--name-status"]
+		: ["status", "--porcelain"];
+	const gitDiffOutput = (await spawn("git", command)).stdout;
+
 	return gitDiffOutput
 		.split("\n")
-		.map((line) => line.trim().split(" ", 2))
+		.map((line) => line.trim().split(/\s+/, 2))
 		.filter(([mod]) => mod !== "D" /* deleted */)
 		.map(([, file]) => file)
 		.join("\n");
 }
 
-export async function resolveDirtyTests(): Promise<void> {
+export async function resolveDirtyTests(
+	printResult: boolean = true,
+	diffBase?: string,
+): Promise<void> {
 	// Use git to figure out which files have changed
-	const gitDiffOutput = await getDiffOutput();
+	const gitDiffOutput = await getDiffOutput(diffBase);
 	const gitDiffHash = hash(gitDiffOutput);
 	const changedFiles = gitDiffOutput
 		.split("\n")
@@ -200,7 +207,7 @@ export async function resolveDirtyTests(): Promise<void> {
 	// Create a Program to represent the project, then pull out the
 	// source file to parse its AST.
 
-	const tsConfig = loadTSConfig(undefined, false);
+	const tsConfig = loadTSConfig(undefined, "all");
 	const program = ts.createProgram(tsConfig.fileNames, {
 		...tsConfig.options,
 		preserveSymlinks: false,
@@ -215,7 +222,7 @@ export async function resolveDirtyTests(): Promise<void> {
 	const dirtySourceFiles = new Set<string>(changedFiles);
 
 	// Scan all source files
-	files: for (const sourceFile of program.getSourceFiles()) {
+	for (const sourceFile of program.getSourceFiles()) {
 		const relativePath = relativeToProject(sourceFile.fileName);
 
 		// Only look at files inside the packages directory
@@ -278,51 +285,77 @@ export async function resolveDirtyTests(): Promise<void> {
 		testsByPackage[prefix].push(relativeToPackage);
 	}
 
+	if (printResult) console.log(`Found ${dirtyTests.length} dirty tests`);
 	report(gitDiffHash, testsByPackage);
 }
 
-async function runDirtyTests(): Promise<void> {
-	const gitDiffOutput = await getDiffOutput();
+async function runDirtyTests(diffBase?: string): Promise<void> {
+	const gitDiffOutput = await getDiffOutput(diffBase);
 	const gitDiffHash = hash(gitDiffOutput);
 
 	let report: { diffHash: string; changes: Record<string, string[]> };
 	try {
 		report = JSON.parse(fs.readFileSync(reportFile, "utf8"));
 	} catch {
-		console.error("Dirty tests not resolved yet");
+		console.error("Dirty tests not resolved yet. Resolve them first with");
+		console.error("\nyarn run test:dirty:resolve\n");
+		console.error("or pass the --resolve flag.");
 		process.exit(1);
 	}
 
 	if (report.diffHash !== gitDiffHash) {
-		console.error("Dirty tests are out of date");
+		console.error("Dirty tests are out of date. Resolve them first with");
+		console.error("\nyarn run test:dirty:resolve\n");
+		console.error("or pass the --resolve flag.");
 		process.exit(1);
 	}
 
 	const projectFolder = path.relative(repoRoot, projectRoot);
-	const dirtyTests = report.changes[projectFolder];
+	let dirtyTests: string[];
+	if (projectFolder) {
+		dirtyTests = report.changes[projectFolder];
+	} else {
+		// When executed in the root dir, run all dirty tests
+		dirtyTests = Object.entries(report.changes).flatMap(
+			([folder, tests]) => tests.map((test) => path.join(folder, test)),
+		);
+	}
+
 	if (!dirtyTests || !dirtyTests.length) {
-		console.log(`No dirty tests in ${projectFolder || "root dir"}`);
+		console.log(
+			`No dirty tests ${projectFolder ? `in ${projectFolder}` : "found"}`,
+		);
 		return;
 	}
 
 	// Run the dirty tests
 	console.log(
-		`Executing ${dirtyTests.length} dirty tests in ${projectFolder}...`,
+		`Executing ${dirtyTests.length} dirty tests ${
+			projectFolder ? `in ${projectFolder}` : ""
+		}...`,
 	);
-	await execa("yarn", ["run", "test:ts", ...dirtyTests], {
+	await spawn("yarn", ["test", ...dirtyTests], {
 		stdio: "inherit",
 	});
 }
 
-if (require.main === module) {
+if (esMain(import.meta)) {
 	const args = process.argv.slice(2);
-	if (args.includes("--run")) {
-		runDirtyTests()
-			.then(() => process.exit(0))
-			.catch(() => process.exit(1));
-	} else {
-		resolveDirtyTests()
-			.then(() => process.exit(0))
-			.catch(() => process.exit(1));
+	const run = args.includes("--run");
+	// Resolve dirty tests by default, unless --run is specified
+	// In that case, require --resolve to be passed aswell.
+	const resolve = !run || args.includes("--resolve");
+	const diffBaseArgIndex = args.indexOf("--base");
+	let diffBase: string | undefined;
+	if (diffBaseArgIndex >= 0 && diffBaseArgIndex < args.length - 1) {
+		diffBase = args[diffBaseArgIndex + 1];
 	}
+
+	(async () => {
+		if (resolve) await resolveDirtyTests(!run, diffBase);
+		if (run) await runDirtyTests(diffBase);
+	})().catch((e) => {
+		console.error(e);
+		process.exit(1);
+	});
 }

@@ -30,7 +30,6 @@
 			"minValue": 0,
 			"maxValue": 3600,
 			"defaultValue": 600,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -40,23 +39,23 @@
 		},
 		{
 			"#": "2",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Change Report Threshold",
 			"valueSize": 1,
 			"unit": "0.1 °C",
 			"minValue": 10,
 			"maxValue": 30,
-			"defaultValue": 20,
-			"unsigned": true
+			"defaultValue": 20
 		},
 		{
 			"#": "3",
+			"$purpose": "reporting_threshold.humidity",
 			"label": "Humidity Change Report Threshold",
 			"valueSize": 1,
 			"unit": "%",
 			"minValue": 5,
 			"maxValue": 20,
-			"defaultValue": 10,
-			"unsigned": true
+			"defaultValue": 10
 		}
 	],
 	"metadata": {

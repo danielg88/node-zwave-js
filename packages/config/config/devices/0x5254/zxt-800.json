@@ -6,7 +6,11 @@
 	"devices": [
 		{
 			"productType": "0x0004",
-			"productId": "0x8492",
+			"productId": "0x8492"
+		},
+		{
+			"productType": "0x0100",
+			"productId": "0x8493",
 			"zwaveAllianceId": 4788
 		}
 	],
@@ -29,8 +33,7 @@
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 40,
-			"defaultValue": 0,
-			"unsigned": true
+			"defaultValue": 0
 		},
 		{
 			"#": "26",
@@ -39,17 +42,15 @@
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 40,
-			"defaultValue": 0,
-			"unsigned": true
+			"defaultValue": 0
 		},
 		{
 			"#": "27",
-			"label": "Set IR Code From Built-in AC Library",
+			"label": "Set IR Code From Built-In AC Library",
 			"valueSize": 2,
 			"minValue": 0,
 			"maxValue": 2389,
-			"defaultValue": 18,
-			"unsigned": true
+			"defaultValue": 18
 		},
 		{
 			"#": "28",
@@ -71,39 +72,26 @@
 		},
 		{
 			"#": "30",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Change Reporting Threshold",
-			"description": "1°F = 0.5°C",
+			"description": "1 °F = 0.5 °C",
 			"valueSize": 1,
 			"unit": "°F",
 			"minValue": 0,
 			"maxValue": 8,
-			"defaultValue": 0,
-			"unsigned": true
+			"defaultValue": 0
 		},
 		{
 			"#": "32",
-			"label": "Built-in IR Emitter Control",
-			"valueSize": 1,
-			"defaultValue": 255,
-			"unsigned": true,
-			"allowManualEntry": false,
-			"options": [
-				{
-					"label": "Disable",
-					"value": 0
-				},
-				{
-					"label": "Enable",
-					"value": 255
-				}
-			]
+			"$import": "~/templates/master_template.json#base_enable_disable_255",
+			"label": "Built-In IR Emitter Control",
+			"defaultValue": 255
 		},
 		{
 			"#": "33",
 			"label": "Air Conditioner Swing Function",
 			"valueSize": 1,
 			"defaultValue": 1,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -121,7 +109,6 @@
 			"label": "Temperature & Humidity Reporting Interval",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -160,8 +147,9 @@
 		},
 		{
 			"#": "37",
+			"$purpose": "calibration.temperature",
 			"label": "Temperature Calibration",
-			"description": "1°F = 0.5°C",
+			"description": "1 °F = 0.5 °C",
 			"valueSize": 1,
 			"unit": "°F",
 			"minValue": -10,
@@ -175,7 +163,6 @@
 			"minValue": 2,
 			"maxValue": 4,
 			"defaultValue": 2,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Endpoint 2 (AV 1)",
@@ -193,6 +180,7 @@
 		},
 		{
 			"#": "53",
+			"$purpose": "calibration.humidity",
 			"label": "Humidity Offset",
 			"valueSize": 1,
 			"unit": "%",
@@ -212,7 +200,6 @@
 			"label": "BLE Advertising Timeout",
 			"valueSize": 1,
 			"defaultValue": 0,
-			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -227,7 +214,7 @@
 		},
 		{
 			"#": "160",
-			"label": "Reset to default settings",
+			"label": "Reset to Default Settings",
 			"description": "255 to reset device to defaults",
 			"valueSize": 1,
 			"defaultValue": 0,
@@ -246,9 +233,9 @@
 		}
 	],
 	"metadata": {
-		"inclusion": "Classic inclusion\nRefer to your primary controller to enter into the Inclusion Mode or Exclusion Mode\nOnce the primary controller is ready to include/exclude the device, press the “PROG” button once",
-		"exclusion": "Refer to your primary controller to enter into the Inclusion Mode or Exclusion Mode\nOnce the primary controller is ready to include/exclude the device, press the “PROG” button once",
-		"reset": "Please use this procedure only when the network primary controller is missing or otherwise inoperable\nPress and keep holding “PROG” button not less than 10 seconds:\nLED will light up at first 5 seconds, LED flashes twice then stay off after reset process completed",
+		"inclusion": "Classic inclusion\nRefer to your primary controller to enter into the Inclusion Mode or Exclusion Mode\nOnce the primary controller is ready to include/exclude the device, press the 'PROG' button once",
+		"exclusion": "Refer to your primary controller to enter into the Inclusion Mode or Exclusion Mode\nOnce the primary controller is ready to include/exclude the device, press the 'PROG' button once",
+		"reset": "Please use this procedure only when the network primary controller is missing or otherwise inoperable\nPress and keep holding 'PROG' button not less than 10 seconds:\nLED will light up at first 5 seconds, LED flashes twice then stay off after reset process completed",
 		"manual": "https://remotec.com.hk/wp-content/uploads/2023/07/ZXT-800_USER_MANUAL_V1.0.pdf"
 	}
 }

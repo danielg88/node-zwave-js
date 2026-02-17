@@ -14,6 +14,7 @@ The following properties are defined and should always be present in the same or
 | `endpoints`        | Endpoint-specific configuration, [see below](#endpoints) for details. If this is present, `associations` must be specified on endpoint `"0"` instead of on the root level.                                                       |
 | `associations`     | The association groups the device supports, [see below](#associations) for details. Only needs to be present if the device does not support Z-Wave+ or requires changes to the default association config.                       |
 | `paramInformation` | An array of the configuration parameters the device supports. [See below](#paramInformation) for details.                                                                                                                        |
+| `scenes`           | Custom labels and descriptions for Central Scenes, [see below](#scenes) for details.                                                                                                                                             |
 | `proprietary`      | A dictionary of settings for the proprietary CC. The settings depend on each proprietary CC implementation.                                                                                                                      |
 | `compat`           | Compatibility flags used to influence the communication with non-compliant devices. [See below](#compat) for details.                                                                                                            |
 | `metadata`         | Metadata that is intended to help the user, like inclusion instructions etc. [See below](#metadata) for details.                                                                                                                 |
@@ -210,25 +211,30 @@ This property defines all the existing configuration parameters. It looks like t
 
 where each parameter definition has the following properties:
 
-| Parameter property | Type    | Required? | Description                                                                                                                                                                                                                                                                                  |
-| ------------------ | ------- | :-------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `#`                | string  |    yes    | The parameter number (e.g. `"1"`, `"2"`, ...). <br />For partial parameters, this includes the bitmask (e.g. `"5[0xff00]"`)                                                                                                                                                                  |
-| `label`            | string  |    yes    | A short name for the parameter. <br />This **must not** include unnecessary white-space, such as newlines or tabs.                                                                                                                                                                           |
-| `description`      | string  |    no     | An **optional** longer description of what the parameter does.<br />If a description does not add **significant** value (for example if it just repeats the allowed values), it should be removed instead.<br />This **must not** include unnecessary white-space, such as newlines or tabs. |
-| `valueSize`        | number  |    yes    | How many bytes the device uses for this value                                                                                                                                                                                                                                                |
-| `minValue`         | number  |    yes    | The minimum allowed value for this parameter                                                                                                                                                                                                                                                 |
-| `maxValue`         | number  |    yes    | The maximum allowed value for this parameter                                                                                                                                                                                                                                                 |
-| `defaultValue`     | number  |   maybe   | The factory default value of this parameter. This is required unless the parameter is `readOnly`.                                                                                                                                                                                            |
-| `unit`             | string  |    no     | The unit for this parameter's values, e.g. `minutes`, `seconds`, `%`, `kWh`, `0.1 °C`, etc...                                                                                                                                                                                                |
-| `unsigned`         | boolean |    no     | Whether this parameter is interpreted as an unsigned value by the device (default: `false`). This simplifies usage for the end user.                                                                                                                                                         |
-| `readOnly`         | boolean |    no     | Whether this parameter can only be read                                                                                                                                                                                                                                                      |
-| `writeOnly`        | boolean |    no     | Whether this parameter can only be written                                                                                                                                                                                                                                                   |
-| `allowManualEntry` | boolean |    no     | Whether this parameter accepts any value between `minValue` and `maxValue`. Defaults to `true` for writable parameters and `false` for `readOnly` parameters. If this is `false`, `options` must be used to specify the allowed values.                                                      |
-| `options`          | array   |    no     | If `allowManualEntry` is omitted or `false` and the value is writable, this property must contain an array of objects of the form `{"label": string, "value": number}`. Each entry defines one allowed value.                                                                                |
+| Parameter property | Type    | Required? | Description                                                                                                                                                                                                                                                                                                                                         |
+| ------------------ | ------- | :-------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `#`                | string  |    yes    | The parameter number (e.g. `"1"`, `"2"`, ...). <br />For partial parameters, this includes the bitmask (e.g. `"5[0xff00]"`)                                                                                                                                                                                                                         |
+| `$purpose`         | string  |    no     | Describes the purpose of this parameter, allowing applications to understand what a parameter does without parsing labels. See [Parameter purpose](config-files/parameter-purpose.md) for the list of available purposes.                                                                                                                           |
+| `label`            | string  |    yes    | A short name for the parameter. <br />This **must not** include unnecessary white-space, such as newlines or tabs.                                                                                                                                                                                                                                  |
+| `description`      | string  |    no     | An **optional** longer description of what the parameter does.<br />If a description does not add **significant** value (for example if it just repeats the allowed values), it should be removed instead.<br />This **must not** include unnecessary white-space, such as newlines or tabs.                                                        |
+| `valueSize`        | number  |    yes    | How many bytes the device uses for this value                                                                                                                                                                                                                                                                                                       |
+| `minValue`         | number  |    yes    | The minimum allowed value for this parameter. **Not used** when `allowed` is specified.                                                                                                                                                                                                                                                             |
+| `maxValue`         | number  |    yes    | The maximum allowed value for this parameter. **Not used** when `allowed` is specified.                                                                                                                                                                                                                                                             |
+| `allowed`          | array   |    no     | Defines allowed values with support for ranges and gaps. Must contain at least one entry. Each entry must have either `{"value": number}` for a single value or `{"range": [from, to], "step"?: number}` for a range. Mutually exclusive with `minValue`/`maxValue` and `allowManualEntry: false`. See [Ranges with Gaps](#ranges-with-gaps) below. |
+| `defaultValue`     | number  |   maybe   | The factory default value of this parameter. This is required unless the parameter is `readOnly`.                                                                                                                                                                                                                                                   |
+| `recommendedValue` | number  |    no     | An optional recommended value for this parameter, which may provide better device performance or behavior than the default value and benefit most users. This value is only automatically applied during device interview when the `applyRecommendedConfigParamValues` driver option is enabled.                                                    |
+| `unit`             | string  |    no     | The unit for this parameter's values, e.g. `minutes`, `seconds`, `%`, `kWh`, `0.1 °C`, etc...                                                                                                                                                                                                                                                       |
+| `unsigned`         | boolean |    no     | Whether this parameter is interpreted as an unsigned value by the device (default: `false`). This simplifies usage for the end user.                                                                                                                                                                                                                |
+| `readOnly`         | boolean |    no     | Whether this parameter can only be read                                                                                                                                                                                                                                                                                                             |
+| `writeOnly`        | boolean |    no     | Whether this parameter can only be written                                                                                                                                                                                                                                                                                                          |
+| `destructive`      | boolean |    no     | Whether changing this parameter can have destructive consequences (e.g., factory reset, clearing settings). Applications should show a confirmation before setting such parameters.                                                                                                                                                                 |
+| `hidden`           | boolean |    no     | Whether this parameter should be hidden from UIs and normal API outputs. Use this for factory debug parameters, calibration data, or other settings that should not be exposed to end users. See [Hidden Parameters](config-files/hidden-parameters.md) for details.                                                                                |
+| `allowManualEntry` | boolean |    no     | Whether this parameter accepts any value between `minValue` and `maxValue`. Defaults to `true` for writable parameters and `false` for `readOnly` parameters. If this is `false`, `options` must be used to specify the allowed values.                                                                                                             |
+| `options`          | array   |    no     | If `allowManualEntry` is omitted or `false` and the value is writable, this property must contain an array of objects of the form `{"label": string, "value": number}`. Each entry defines one allowed value.                                                                                                                                       |
 
 ### Partial parameters
 
-Some devices use a single parameter number to configure several, sometimes unrelated, options. For convenience, `node-zwave-js` provides a simple way to define these values as multiple (partial) configuration parameters. For an in-depth explanation, see [the guide on partial parameters](config-files/partial-parameters.md).
+Some devices use a single parameter number to configure several, sometimes unrelated, options. For convenience, `zwave-js` provides a simple way to define these values as multiple (partial) configuration parameters. For an in-depth explanation, see [the guide on partial parameters](config-files/partial-parameters.md).
 
 For example,
 
@@ -266,6 +272,109 @@ Partial parameters must follow these rules:
 ### Bitmask calculator
 
 <iframe height="270" width="400" src="config-files/bitmask-calculator.html" style="min-width: 0; width: 400px; height: 270px; border: 0; margin: 0 auto"></iframe>
+
+### Ranges with Gaps
+
+Some parameters accept values in multiple disconnected ranges, or ranges with specific step sizes. For these cases, use the `allowed` field instead of `minValue`/`maxValue`.
+
+#### Structure
+
+The `allowed` field is an array of objects, where each object defines either:
+
+- A single allowed value: `{"value": number}`
+- A range of values: `{"range": [from, to], "step"?: number}`
+
+#### Examples
+
+**Example 1: Multiple disconnected ranges**
+
+```json
+{
+	"#": "5",
+	"label": "Sensitivity",
+	"description": "1-10: Low sensitivity, 20-30: Medium sensitivity, 100: Maximum",
+	"valueSize": 1,
+	"defaultValue": 5,
+	"unsigned": true,
+	"allowed": [{ "range": [1, 10] }, { "range": [20, 30] }, { "value": 100 }]
+}
+```
+
+**Example 2: Range with step size**
+
+```json
+{
+	"#": "6",
+	"label": "Report Interval",
+	"valueSize": 1,
+	"defaultValue": 10,
+	"unsigned": true,
+	"unit": "seconds",
+	"allowed": [{ "range": [0, 60], "step": 5 }]
+}
+```
+
+This defines a parameter that accepts 0, 5, 10, 15, 20, ..., 60.
+
+**Example 3: Special value plus continuous range**
+
+```json
+{
+	"#": "7",
+	"label": "Auto-off Timer",
+	"valueSize": 1,
+	"defaultValue": 30,
+	"unsigned": true,
+	"unit": "seconds",
+	"allowed": [{ "value": 0 }, { "range": [10, 255] }],
+	"options": [{ "label": "Disabled", "value": 0 }]
+}
+```
+
+#### Validation Rules
+
+When using the `allowed` field:
+
+1. The array must contain at least one entry
+2. `allowed` and `minValue`/`maxValue` are mutually exclusive
+3. `allowed` and `allowManualEntry: false` are mutually exclusive
+4. Step size must be positive
+5. For ranges with step: `(to - from)` must be evenly divisible by `step`
+6. The envelope of all values (minimum to maximum) must fit within the parameter's `valueSize` and `unsigned` constraints
+7. The `defaultValue` must be one of the allowed values
+8. All `options` values must be in the allowed set
+
+#### Backwards Compatibility
+
+For backwards compatibility with applications that don't support `allowed`, Z-Wave JS automatically computes `minValue` and `maxValue` from the set of allowed values. Applications can use this envelope for basic validation, while applications that support `allowed` can perform more precise validation.
+
+## `scenes`
+
+The `scenes` property allows defining custom labels and descriptions for Central Scenes instead of the default "Scene 001", "Scene 002" format. This helps create more user-friendly scene names in the UI.
+
+Each scene is identified by a numeric key (which must be a positive integer between 1 and 255) with an object defining its properties:
+
+```json
+"scenes": {
+    "1": {
+        "label": "Upper paddle",
+    },
+    "2": {
+        "label": "Lower paddle",
+    },
+    "3": {
+        "label": "External switch",
+        "description": "Only available on some devices"
+    }
+}
+```
+
+Each scene entry consists of:
+
+- A **label** (required) - A user-friendly name for the scene
+- An optional **description** - Additional information about the scene
+
+Scene definitions can also use `$import` syntax and conditional logic (`$if`) just like other parts of device configuration.
 
 ## `compat`
 
@@ -360,9 +469,11 @@ If a device reports support for a CCs but does not correctly support it, this ca
 
 Several command classes are refreshed regularly (every couple of hours) if they do not report all of their values automatically. It has been found that some devices respond with invalid reports when queried. By setting `disableAutoRefresh` to `true`, this feature can be disabled.
 
-### `disableBasicMapping`
+### `disableCallbackFunctionTypeCheck`
 
-By default, received `Basic CC::Report` commands are mapped to a more appropriate CC. Setting `disableBasicMapping` to `true` disables this feature.
+By default, responses or callbacks for Serial API commands must have the same function type (command identifier) in order to be recognized. However, in some situations, certain controllers send a callback with an invalid function type. In this case, the faulty commands may be listed in the `disableCallbackFunctionTypeCheck` array to disable the check for a matching function type.
+
+> [!NOTE] This compat flag requires command-specific support and is not a generic escape hatch.
 
 ### `disableStrictEntryControlDataValidation`
 
@@ -374,11 +485,9 @@ Without the additional integrity checks that encapsulation CCs like `CRC-16`, `S
 
 Some devices incorrectly encode this support information though, making the checks discard otherwise correct data. To disable the checks, set `disableStrictMeasurementValidation` to `true`.
 
-### `enableBasicSetMapping`
+### `encodeCCsUsingTargetVersion`
 
-`Basic CC::Set` commands are not meant to be mapped to other CCs. Some devices still use them to report status. By setting `enableBasicSetMapping` to `true`, `Basic CC::Set` commands are mapped just like `Basic CC::Report`s.
-
-> [!NOTE] The option `disableBasicMapping` has precedence. If that is `true`, no `Basic` commands will be mapped.
+Because command classes are extended in a backwards-compatible way, the Z-Wave specifications recommend encoding command classes using the version the sender supports, regardless of the receiver's version. However it has been found that some devices do not correctly parse commands from a newer version and do not react to them. When `encodeCCsUsingTargetVersion` is set to `true` for a device, Z-Wave JS will encode commands using the version the receiver supports instead.
 
 ### `forceNotificationIdleReset`
 
@@ -391,6 +500,23 @@ The specifications mandate that each `Scene Controller Configuration CC` Group I
 ### `manualValueRefreshDelayMs`
 
 Some legacy devices emit an NIF when a local event occurs (e.g. a button press) to signal that the controller should request a status update. However, some of these devices require a delay before they are ready to respond to this request. `manualValueRefreshDelayMs` specifies that delay, expressed in milliseconds. If unset, there will be no delay.
+
+### `mapBasicReport`
+
+`Basic CC::Report` commands are like their name implies, Basic. They contain no information about **what** they are reporting. By default, Z-Wave JS uses the device type to map these commands to a more appropriate CC. The `mapBasicReport` can influence this behavior. It has the following options:
+
+- `false`: treat the report verbatim without mapping
+- `"auto"` **(default)**: Depending on the device type (Binary Switch, Multilevel Switch, or Binary Sensor), the command is mapped to the corresponding report for that device type. If no matching mapping is found, the command is treated verbatim without mapping.
+- `"Binary Sensor"`: Regardless of the device type, the command is treated like a `Binary Sensor CC::Report`.
+
+### `mapBasicSet`
+
+`Basic CC::Set` commands are meant to control other devices, yet some devices use them to "report" their status or expose secondary functionality. The `mapBasicSet` flag defines how Z-Wave JS should handle these commands:
+
+- `"report"` **(default)**: The command is treated like a `Basic CC::Report`, but the **target value** is used as the **current value**.
+- `"auto"`: Depending on the device type (Binary Switch, Multilevel Switch, or Binary Sensor), the command is mapped to the corresponding report for that device type. If no matching mapping is found, the command is treated like a `Basic CC::Report`, but the **target value** is used as the **current value**.
+- `"event"`: Emit a `value event` for the Basic `"event"` property.
+- `"Binary Sensor"`: Regardless of the device type, the command is treated like a `Binary Sensor CC::Report`.
 
 ### `mapRootReportsToEndpoint`
 
@@ -486,17 +612,22 @@ Some devices spam the network with lots of `ConfigurationCC::NameReport`s in res
 
 Some devices spam the network with lots of (sometimes invalid) `ConfigurationCC::InfoReport`s in response to the `InfoGet` command. Set this flag to `true` to skip this query for affected devices.
 
-### `treatBasicSetAsEvent`
-
-By default, `Basic CC::Set` commands are interpreted as status updates. This flag causes the driver to emit a `value event` for the `"event"` property instead. Note that this property is exclusively used in this case in order to avoid conflicts with regular value IDs.
-
-> [!NOTE]
-> If this option is `true`, it has precedence over `disableBasicMapping`.
-
 ### `treatMultilevelSwitchSetAsEvent`
 
 By default, `Multilevel Switch CC::Set` commands are ignored, because they are meant to control end devices. This flag causes the driver to emit a `value event` for the `"event"` property instead, so applications can react to these commands, e.g. for remotes.
 
+### `treatSetAsReport`
+
+By default, many `Set` CC commands are ignored, because they are meant to control end devices. For some devices, those commands are the only way to receive updates about some values though.
+This flag causes the driver treat the listed commands as a report instead and issue a `value report`, so applications can react to them.
+
+> [!NOTE] This mapping is CC specific and must be implemented for every CC that needs it. Currently, only `BinarySwitchCCSet` and `ThermostatModeCCSet` are supported.
+
 ### `treatDestinationEndpointAsSource`
 
 Some devices incorrectly use the multi channel **destination** endpoint in reports to indicate the **source** endpoint the report originated from. When this flag is `true`, the destination endpoint is instead interpreted to be the source and the original source endpoint gets ignored.
+
+### `useUTCInTimeParametersCC`
+
+When a device exposes no other way to configure timezone information, Z-Wave JS uses local time for setting the date and time using `Time Parameters CC`. Per the specification, UTC should be used for this, but it has been found that without timezone information, devices tend to falsely interpret UTC as local time in this case.
+By setting `useUTCInTimeParametersCC` to `true`, UTC is used anyways, so devices that get their timezone information from other sources can be configured correctly.

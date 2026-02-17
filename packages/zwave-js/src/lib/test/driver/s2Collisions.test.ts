@@ -2,6 +2,7 @@ import {
 	BasicCCReport,
 	BasicCCValues,
 	BinarySwitchCCReport,
+	BinarySwitchCCValues,
 	type CommandClass,
 	InvalidCC,
 	Security2CC,
@@ -26,7 +27,7 @@ import {
 } from "@zwave-js/testing";
 import { wait } from "alcalzone-shared/async";
 import path from "node:path";
-import { integrationTest } from "../integrationTestSuite";
+import { integrationTest } from "../integrationTestSuite.js";
 
 integrationTest(
 	"S2 Collisions: Both nodes send at the same time, with supervision",
@@ -39,144 +40,33 @@ integrationTest(
 			"fixtures/s2CollisionsSupervised",
 		),
 
+		nodeCapabilities: {
+			securityClasses: new Set([SecurityClass.S2_Unauthenticated]),
+		},
+
 		customSetup: async (driver, controller, mockNode) => {
-			// Create a security manager for the node
-			const smNode = new SecurityManager2();
-			// Copy keys from the driver
-			smNode.setKey(
-				SecurityClass.S2_AccessControl,
-				driver.options.securityKeys!.S2_AccessControl!,
-			);
-			smNode.setKey(
-				SecurityClass.S2_Authenticated,
-				driver.options.securityKeys!.S2_Authenticated!,
-			);
-			smNode.setKey(
-				SecurityClass.S2_Unauthenticated,
-				driver.options.securityKeys!.S2_Unauthenticated!,
-			);
-			mockNode.host.securityManager2 = smNode;
-			mockNode.host.getHighestSecurityClass = () =>
-				SecurityClass.S2_Unauthenticated;
-
-			// Create a security manager for the controller
-			const smCtrlr = new SecurityManager2();
-			// Copy keys from the driver
-			smCtrlr.setKey(
-				SecurityClass.S2_AccessControl,
-				driver.options.securityKeys!.S2_AccessControl!,
-			);
-			smCtrlr.setKey(
-				SecurityClass.S2_Authenticated,
-				driver.options.securityKeys!.S2_Authenticated!,
-			);
-			smCtrlr.setKey(
-				SecurityClass.S2_Unauthenticated,
-				driver.options.securityKeys!.S2_Unauthenticated!,
-			);
-			controller.host.securityManager2 = smCtrlr;
-			controller.host.getHighestSecurityClass = () =>
-				SecurityClass.S2_Unauthenticated;
-
-			// Respond to Nonce Get
-			const respondToNonceGet: MockNodeBehavior = {
-				async onControllerFrame(controller, self, frame) {
-					if (
-						frame.type === MockZWaveFrameType.Request
-						&& frame.payload instanceof Security2CCNonceGet
-					) {
-						const nonce = smNode.generateNonce(
-							controller.host.ownNodeId,
-						);
-						const cc = new Security2CCNonceReport(self.host, {
-							nodeId: controller.host.ownNodeId,
-							SOS: true,
-							MOS: false,
-							receiverEI: nonce,
-						});
-						await self.sendToController(
-							createMockZWaveRequestFrame(cc, {
-								ackRequested: false,
-							}),
-						);
-						return true;
-					}
-					return false;
-				},
-			};
-			mockNode.defineBehavior(respondToNonceGet);
-
-			// Handle decode errors
-			const handleInvalidCC: MockNodeBehavior = {
-				async onControllerFrame(controller, self, frame) {
-					if (
-						frame.type === MockZWaveFrameType.Request
-						&& frame.payload instanceof InvalidCC
-					) {
-						if (
-							frame.payload.reason
-								=== ZWaveErrorCodes.Security2CC_CannotDecode
-							|| frame.payload.reason
-								=== ZWaveErrorCodes.Security2CC_NoSPAN
-						) {
-							const nonce = smNode.generateNonce(
-								controller.host.ownNodeId,
-							);
-							const cc = new Security2CCNonceReport(self.host, {
-								nodeId: controller.host.ownNodeId,
-								SOS: true,
-								MOS: false,
-								receiverEI: nonce,
-							});
-							await self.sendToController(
-								createMockZWaveRequestFrame(cc, {
-									ackRequested: false,
-								}),
-							);
-							return true;
-						}
-					}
-					return false;
-				},
-			};
-			mockNode.defineBehavior(handleInvalidCC);
-
 			// Just have the node respond to all Supervision Get positively
 			const respondToSupervisionGet: MockNodeBehavior = {
-				async onControllerFrame(controller, self, frame) {
+				handleCC(controller, self, receivedCC) {
 					if (
-						frame.type === MockZWaveFrameType.Request
-						&& frame.payload
-							instanceof Security2CCMessageEncapsulation
-						&& frame.payload.encapsulated
-							instanceof SupervisionCCGet
+						receivedCC instanceof SupervisionCCGet
 					) {
-						let cc: CommandClass = new SupervisionCCReport(
-							self.host,
-							{
-								nodeId: controller.host.ownNodeId,
-								sessionId: frame.payload.encapsulated.sessionId,
-								moreUpdatesFollow: false,
-								status: SupervisionStatus.Success,
-							},
-						);
-						cc = Security2CC.encapsulate(self.host, cc);
-						await self.sendToController(
-							createMockZWaveRequestFrame(cc, {
-								ackRequested: false,
-							}),
-						);
-						return true;
+						let cc: CommandClass = new SupervisionCCReport({
+							nodeId: controller.ownNodeId,
+							sessionId: receivedCC.sessionId,
+							moreUpdatesFollow: false,
+							status: SupervisionStatus.Success,
+						});
+						return { action: "sendCC", cc };
 					}
-					return false;
 				},
 			};
 			mockNode.defineBehavior(respondToSupervisionGet);
 		},
 
 		testBody: async (t, driver, node, mockController, mockNode) => {
-			// Send a secure Basic SET to sync the SPAN
-			await node.commandClasses.Basic.set(1);
+			// Send a secure Binary Switch SET to sync the SPAN
+			await node.commandClasses["Binary Switch"].set(false);
 
 			driver.driverLog.print("----------");
 			driver.driverLog.print("START TEST");
@@ -186,18 +76,19 @@ integrationTest(
 
 			// Now create a collision by having both parties send at the same time
 			const nodeToHost = Security2CC.encapsulate(
-				mockNode.host,
-				new BasicCCReport(mockNode.host, {
-					nodeId: mockController.host.ownNodeId,
-					currentValue: 99,
+				new BinarySwitchCCReport({
+					nodeId: mockController.ownNodeId,
+					currentValue: true,
 				}),
+				mockNode.id,
+				mockNode.securityManagers,
 			);
 			const p1 = mockNode.sendToController(
 				createMockZWaveRequestFrame(nodeToHost, {
 					ackRequested: true,
 				}),
 			);
-			const p2 = node.commandClasses.Basic.set(0);
+			const p2 = node.commandClasses["Binary Switch"].set(false);
 
 			const [, p2result] = await Promise.all([p1, p2]);
 
@@ -205,11 +96,13 @@ integrationTest(
 			await wait(250);
 
 			// If the collision was handled gracefully, we should now have the value reported by the node
-			const currentValue = node.getValue(BasicCCValues.currentValue.id);
-			t.is(currentValue, 99);
+			const currentValue = node.getValue(
+				BinarySwitchCCValues.currentValue.id,
+			);
+			t.expect(currentValue).toBe(true);
 
-			// Ensure the Basic Set causing a collision eventually gets resolved
-			t.like(p2result, {
+			// Ensure the Binary Switch Set causing a collision eventually gets resolved
+			t.expect(p2result).toMatchObject({
 				status: SupervisionStatus.Success,
 			});
 		},
@@ -227,107 +120,8 @@ integrationTest(
 			"fixtures/s2CollisionsUnsupervised",
 		),
 
-		customSetup: async (driver, controller, mockNode) => {
-			// Create a security manager for the node
-			const smNode = new SecurityManager2();
-			// Copy keys from the driver
-			smNode.setKey(
-				SecurityClass.S2_AccessControl,
-				driver.options.securityKeys!.S2_AccessControl!,
-			);
-			smNode.setKey(
-				SecurityClass.S2_Authenticated,
-				driver.options.securityKeys!.S2_Authenticated!,
-			);
-			smNode.setKey(
-				SecurityClass.S2_Unauthenticated,
-				driver.options.securityKeys!.S2_Unauthenticated!,
-			);
-			mockNode.host.securityManager2 = smNode;
-			mockNode.host.getHighestSecurityClass = () =>
-				SecurityClass.S2_Unauthenticated;
-
-			// Create a security manager for the controller
-			const smCtrlr = new SecurityManager2();
-			// Copy keys from the driver
-			smCtrlr.setKey(
-				SecurityClass.S2_AccessControl,
-				driver.options.securityKeys!.S2_AccessControl!,
-			);
-			smCtrlr.setKey(
-				SecurityClass.S2_Authenticated,
-				driver.options.securityKeys!.S2_Authenticated!,
-			);
-			smCtrlr.setKey(
-				SecurityClass.S2_Unauthenticated,
-				driver.options.securityKeys!.S2_Unauthenticated!,
-			);
-			controller.host.securityManager2 = smCtrlr;
-			controller.host.getHighestSecurityClass = () =>
-				SecurityClass.S2_Unauthenticated;
-
-			// Respond to Nonce Get
-			const respondToNonceGet: MockNodeBehavior = {
-				async onControllerFrame(controller, self, frame) {
-					if (
-						frame.type === MockZWaveFrameType.Request
-						&& frame.payload instanceof Security2CCNonceGet
-					) {
-						const nonce = smNode.generateNonce(
-							controller.host.ownNodeId,
-						);
-						const cc = new Security2CCNonceReport(self.host, {
-							nodeId: controller.host.ownNodeId,
-							SOS: true,
-							MOS: false,
-							receiverEI: nonce,
-						});
-						await self.sendToController(
-							createMockZWaveRequestFrame(cc, {
-								ackRequested: false,
-							}),
-						);
-						return true;
-					}
-					return false;
-				},
-			};
-			mockNode.defineBehavior(respondToNonceGet);
-
-			// Handle decode errors
-			const handleInvalidCC: MockNodeBehavior = {
-				async onControllerFrame(controller, self, frame) {
-					if (
-						frame.type === MockZWaveFrameType.Request
-						&& frame.payload instanceof InvalidCC
-					) {
-						if (
-							frame.payload.reason
-								=== ZWaveErrorCodes.Security2CC_CannotDecode
-							|| frame.payload.reason
-								=== ZWaveErrorCodes.Security2CC_NoSPAN
-						) {
-							const nonce = smNode.generateNonce(
-								controller.host.ownNodeId,
-							);
-							const cc = new Security2CCNonceReport(self.host, {
-								nodeId: controller.host.ownNodeId,
-								SOS: true,
-								MOS: false,
-								receiverEI: nonce,
-							});
-							await self.sendToController(
-								createMockZWaveRequestFrame(cc, {
-									ackRequested: false,
-								}),
-							);
-							return true;
-						}
-					}
-					return false;
-				},
-			};
-			mockNode.defineBehavior(handleInvalidCC);
+		nodeCapabilities: {
+			securityClasses: new Set([SecurityClass.S2_Unauthenticated]),
 		},
 
 		testBody: async (t, driver, node, mockController, mockNode) => {
@@ -342,11 +136,12 @@ integrationTest(
 
 			// Now create a collision by having both parties send at the same time
 			const nodeToHost = Security2CC.encapsulate(
-				mockNode.host,
-				new BasicCCReport(mockNode.host, {
-					nodeId: mockController.host.ownNodeId,
+				new BasicCCReport({
+					nodeId: mockController.ownNodeId,
 					currentValue: 99,
 				}),
+				mockNode.id,
+				mockNode.securityManagers,
 			);
 			const p1 = mockNode.sendToController(
 				createMockZWaveRequestFrame(nodeToHost, {
@@ -362,7 +157,7 @@ integrationTest(
 
 			// If the collision was handled gracefully, we should now have the value reported by the node
 			const currentValue = node.getValue(BasicCCValues.currentValue.id);
-			t.is(currentValue, 99);
+			t.expect(currentValue).toBe(99);
 		},
 	},
 );
@@ -379,136 +174,30 @@ integrationTest(
 			"fixtures/s2CollisionsSupervised",
 		),
 
+		nodeCapabilities: {
+			securityClasses: new Set([SecurityClass.S2_Unauthenticated]),
+		},
+
 		customSetup: async (driver, controller, mockNode) => {
-			// Create a security manager for the node
-			const smNode = new SecurityManager2();
-			// Copy keys from the driver
-			smNode.setKey(
-				SecurityClass.S2_AccessControl,
-				driver.options.securityKeys!.S2_AccessControl!,
-			);
-			smNode.setKey(
-				SecurityClass.S2_Authenticated,
-				driver.options.securityKeys!.S2_Authenticated!,
-			);
-			smNode.setKey(
-				SecurityClass.S2_Unauthenticated,
-				driver.options.securityKeys!.S2_Unauthenticated!,
-			);
-			mockNode.host.securityManager2 = smNode;
-			mockNode.host.getHighestSecurityClass = () =>
-				SecurityClass.S2_Unauthenticated;
-
-			// Create a security manager for the controller
-			const smCtrlr = new SecurityManager2();
-			// Copy keys from the driver
-			smCtrlr.setKey(
-				SecurityClass.S2_AccessControl,
-				driver.options.securityKeys!.S2_AccessControl!,
-			);
-			smCtrlr.setKey(
-				SecurityClass.S2_Authenticated,
-				driver.options.securityKeys!.S2_Authenticated!,
-			);
-			smCtrlr.setKey(
-				SecurityClass.S2_Unauthenticated,
-				driver.options.securityKeys!.S2_Unauthenticated!,
-			);
-			controller.host.securityManager2 = smCtrlr;
-			controller.host.getHighestSecurityClass = () =>
-				SecurityClass.S2_Unauthenticated;
-
-			// Respond to Nonce Get
-			const respondToNonceGet: MockNodeBehavior = {
-				async onControllerFrame(controller, self, frame) {
-					if (
-						frame.type === MockZWaveFrameType.Request
-						&& frame.payload instanceof Security2CCNonceGet
-					) {
-						const nonce = smNode.generateNonce(
-							controller.host.ownNodeId,
-						);
-						const cc = new Security2CCNonceReport(self.host, {
-							nodeId: controller.host.ownNodeId,
-							SOS: true,
-							MOS: false,
-							receiverEI: nonce,
-						});
-						await self.sendToController(
-							createMockZWaveRequestFrame(cc, {
-								ackRequested: false,
-							}),
-						);
-						return true;
-					}
-					return false;
-				},
-			};
-			mockNode.defineBehavior(respondToNonceGet);
-
-			// Handle decode errors
-			const handleInvalidCC: MockNodeBehavior = {
-				async onControllerFrame(controller, self, frame) {
-					if (
-						frame.type === MockZWaveFrameType.Request
-						&& frame.payload instanceof InvalidCC
-					) {
-						if (
-							frame.payload.reason
-								=== ZWaveErrorCodes.Security2CC_CannotDecode
-							|| frame.payload.reason
-								=== ZWaveErrorCodes.Security2CC_NoSPAN
-						) {
-							const nonce = smNode.generateNonce(
-								controller.host.ownNodeId,
-							);
-							const cc = new Security2CCNonceReport(self.host, {
-								nodeId: controller.host.ownNodeId,
-								SOS: true,
-								MOS: false,
-								receiverEI: nonce,
-							});
-							await self.sendToController(
-								createMockZWaveRequestFrame(cc, {
-									ackRequested: false,
-								}),
-							);
-							return true;
-						}
-					}
-					return false;
-				},
-			};
-			mockNode.defineBehavior(handleInvalidCC);
-
 			// Just have the node respond to all Supervision Get positively
 			const respondToSupervisionGet: MockNodeBehavior = {
-				async onControllerFrame(controller, self, frame) {
+				handleCC(controller, self, receivedCC) {
 					if (
-						frame.type === MockZWaveFrameType.Request
-						&& frame.payload
-							instanceof Security2CCMessageEncapsulation
-						&& frame.payload.encapsulated
-							instanceof SupervisionCCGet
+						receivedCC instanceof SupervisionCCGet
 					) {
-						let cc: CommandClass = new SupervisionCCReport(
-							self.host,
-							{
-								nodeId: controller.host.ownNodeId,
-								sessionId: frame.payload.encapsulated.sessionId,
-								moreUpdatesFollow: false,
-								status: SupervisionStatus.Success,
-							},
+						let cc: CommandClass = new SupervisionCCReport({
+							nodeId: controller.ownNodeId,
+							sessionId: receivedCC.sessionId,
+							moreUpdatesFollow: false,
+							status: SupervisionStatus.Success,
+						});
+						cc = Security2CC.encapsulate(
+							cc,
+							self.id,
+							self.securityManagers,
 						);
-						cc = Security2CC.encapsulate(self.host, cc);
-						await self.sendToController(
-							createMockZWaveRequestFrame(cc, {
-								ackRequested: false,
-							}),
-						);
-						return true;
+						return { action: "sendCC", cc };
 					}
-					return false;
 				},
 			};
 			mockNode.defineBehavior(respondToSupervisionGet);
@@ -530,19 +219,22 @@ integrationTest(
 			const turnOff = node.commandClasses["Binary Switch"].set(false);
 
 			// Node sends supervised Binary Switch report at the same time
-			let nodeToHost: CommandClass = new BinarySwitchCCReport(
-				mockNode.host,
-				{
-					nodeId: mockController.host.ownNodeId,
-					currentValue: true,
-				},
-			);
+			let nodeToHost: CommandClass = new BinarySwitchCCReport({
+				nodeId: mockController.ownNodeId,
+				currentValue: true,
+			});
 			nodeToHost = SupervisionCC.encapsulate(
-				mockNode.host,
 				nodeToHost,
+				driver.getNextSupervisionSessionId(
+					mockController.ownNodeId,
+				),
 				false,
 			);
-			nodeToHost = Security2CC.encapsulate(mockNode.host, nodeToHost);
+			nodeToHost = Security2CC.encapsulate(
+				nodeToHost,
+				mockNode.id,
+				mockNode.securityManagers,
+			);
 
 			const report = mockNode.sendToController(
 				createMockZWaveRequestFrame(nodeToHost, {
@@ -550,50 +242,110 @@ integrationTest(
 				}),
 			);
 			const reportConfirmation = mockNode.expectControllerFrame(
-				500,
 				(f): f is MockZWaveRequestFrame =>
 					f.type === MockZWaveFrameType.Request
 					&& f.payload instanceof Security2CCMessageEncapsulation
 					&& f.payload.encapsulated instanceof SupervisionCCReport
 					&& f.payload.encapsulated.status
 						=== SupervisionStatus.Success,
+				{ timeout: 500 },
 			);
 
 			// We want both transactions to be completed successfully
 			const [turnOffResult, reportResult, confirmationResult] =
 				await Promise.all([turnOff, report, reportConfirmation]);
 
-			t.deepEqual(turnOffResult, { status: SupervisionStatus.Success });
-			t.not(confirmationResult, undefined);
+			t.expect(turnOffResult).toStrictEqual({
+				status: SupervisionStatus.Success,
+			});
+			t.expect(confirmationResult).toBeDefined();
+		},
+	},
+);
 
-			// // Now create a collision by having both parties send at the same time
-			// const nodeToHost = Security2CC.encapsulate(
-			// 	mockNode.host,
-			// 	new BasicCCReport(mockNode.host, {
-			// 		nodeId: mockController.host.ownNodeId,
-			// 		currentValue: 99,
-			// 	}),
-			// );
-			// const p1 = mockNode.sendToController(
-			// 	createMockZWaveRequestFrame(nodeToHost, {
-			// 		ackRequested: true,
-			// 	}),
-			// );
-			// const p2 = node.commandClasses.Basic.set(0);
+integrationTest(
+	"S2 Collisions: Both nodes send at the same time. Supervision supported, but disabled. Verify delivery",
+	{
+		// debug: true,
 
-			// const [, p2result] = await Promise.all([p1, p2]);
+		// We need the cache to skip the CC interviews and mark S2 as supported
+		provisioningDirectory: path.join(
+			__dirname,
+			"fixtures/s2CollisionsSupervised",
+		),
 
-			// // Give the node a chance to respond
-			// await wait(250);
+		nodeCapabilities: {
+			securityClasses: new Set([SecurityClass.S2_Unauthenticated]),
+		},
 
-			// // If the collision was handled gracefully, we should now have the value reported by the node
-			// const currentValue = node.getValue(BasicCCValues.currentValue.id);
-			// t.is(currentValue, 99);
+		customSetup: async (driver, controller, mockNode) => {
+			// Just have the node respond to all Supervision Get positively
+			const respondToSupervisionGet: MockNodeBehavior = {
+				handleCC(controller, self, receivedCC) {
+					if (
+						receivedCC instanceof SupervisionCCGet
+					) {
+						let cc: CommandClass = new SupervisionCCReport({
+							nodeId: controller.ownNodeId,
+							sessionId: receivedCC.sessionId,
+							moreUpdatesFollow: false,
+							status: SupervisionStatus.Success,
+						});
+						cc = Security2CC.encapsulate(
+							cc,
+							self.id,
+							self.securityManagers,
+						);
+						return { action: "sendCC", cc };
+					}
+				},
+			};
+			mockNode.defineBehavior(respondToSupervisionGet);
+		},
 
-			// // Ensure the Basic Set causing a collision eventually gets resolved
-			// t.like(p2result, {
-			// 	status: SupervisionStatus.Success,
-			// });
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			// Send a secure Binary Switch SET to sync the SPAN
+			await node.commandClasses["Binary Switch"].set(false);
+
+			driver.driverLog.print("----------");
+			driver.driverLog.print("START TEST");
+			driver.driverLog.print("----------");
+
+			// We use supervision here, so we can ensure that the SET requests were completed
+
+			// Now create a collision by having both parties send at the same time
+			const nodeToHost = Security2CC.encapsulate(
+				new BinarySwitchCCReport({
+					nodeId: mockController.ownNodeId,
+					currentValue: true,
+				}),
+				mockNode.id,
+				mockNode.securityManagers,
+			);
+			const p1 = mockNode.sendToController(
+				createMockZWaveRequestFrame(nodeToHost, {
+					ackRequested: true,
+				}),
+			);
+			// Disable supervision for the controller command. This should cause a NonceReport to be received
+			// after the transaction is considered complete.
+			const p2 = node.commandClasses.Basic
+				.withOptions({ useSupervision: false, s2VerifyDelivery: true })
+				.set(0);
+
+			const [, p2result] = await Promise.all([p1, p2]);
+
+			// Give the node a chance to respond
+			await wait(250);
+
+			// If the collision was handled gracefully, we should now have the value reported by the node
+			const currentValue = node.getValue(
+				BinarySwitchCCValues.currentValue.id,
+			);
+			t.expect(currentValue).toBe(true);
+
+			// Ensure the Basic Set causing a collision eventually gets resolved
+			t.expect(p2result).toBeUndefined();
 		},
 	},
 );

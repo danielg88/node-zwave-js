@@ -1,6 +1,7 @@
-import { getEnumMemberName } from "@zwave-js/shared/safe";
-import type { Duration } from "./Duration";
-import { IntegerLimits } from "./Primitive";
+import { getEnumMemberName } from "@zwave-js/shared";
+import type { Duration } from "./Duration.js";
+import { IntegerLimits } from "./Primitive.js";
+import type { Timeout } from "./Timeout.js";
 
 const isIntegerRegex = /^\d+$/;
 
@@ -34,6 +35,7 @@ export type ValueType =
 	| "boolean[]"
 	| "string[]"
 	| "duration"
+	| "timeout"
 	| "color"
 	| "buffer"
 	| "any";
@@ -84,6 +86,13 @@ const define = <TBase extends ValueMetadataAny>() =>
 
 const defineAny = define<ValueMetadataAny>();
 
+export type AllowedValue =
+	| { value: number }
+	| { from: number; to: number; step?: number };
+
+/** @deprecated Use {@link AllowedValue} instead. */
+export type AllowedConfigValue = AllowedValue;
+
 export interface ValueMetadataNumeric extends ValueMetadataAny {
 	type: "number";
 	/** The minimum value that can be assigned to a CC value (optional) */
@@ -92,6 +101,8 @@ export interface ValueMetadataNumeric extends ValueMetadataAny {
 	max?: number;
 	/** When only certain values between min and max are allowed, this determines the step size */
 	steps?: number;
+	/** Defines the allowed values as a combination of single values and ranges. When present, min/max/steps are inferred from this for backwards compatibility. */
+	allowed?: readonly AllowedValue[];
 	/** The default value */
 	default?: number;
 	/** Speaking names for numeric values */
@@ -151,6 +162,13 @@ export interface ValueMetadataDuration extends ValueMetadataAny {
 
 const defineDuration = define<ValueMetadataDuration>();
 
+export interface ValueMetadataTimeout extends ValueMetadataAny {
+	type: "timeout";
+	default?: Timeout;
+}
+
+const defineTimeout = define<ValueMetadataTimeout>();
+
 /**
  * Defines how a configuration value is encoded
  */
@@ -164,23 +182,18 @@ export enum ConfigValueFormat {
 /** @publicAPI */
 export type ConfigValue = number;
 
-export interface ConfigurationMetadata extends ValueMetadataAny {
-	// readable and writeable are inherited from ValueMetadataAny
+export interface ConfigurationMetadata extends ValueMetadataNumeric {
 	min?: ConfigValue;
 	max?: ConfigValue;
 	default?: ConfigValue;
-	unit?: string;
+	recommended?: ConfigValue;
 	valueSize?: number;
 	format?: ConfigValueFormat;
-	label?: string;
-	description?: string;
-	/** @deprecated */
-	noBulkSupport?: boolean;
 	isAdvanced?: boolean;
 	requiresReInclusion?: boolean;
-	states?: Record<number, string>;
-	allowManualEntry?: boolean;
 	isFromConfig?: boolean;
+	destructive?: boolean;
+	purpose?: string;
 }
 
 export type ValueMetadata =
@@ -191,8 +204,6 @@ export type ValueMetadata =
 	| ValueMetadataDuration
 	| ValueMetadataBuffer
 	| ConfigurationMetadata;
-
-// TODO: lists of allowed values, etc...
 
 // Mixins for value metadata
 const _default = defineAny(
@@ -580,6 +591,30 @@ const WriteOnlyDuration = defineDuration(
 	} as const,
 );
 
+/** A timeout value */
+const _Timeout = defineTimeout(
+	{
+		..._default,
+		type: "timeout",
+	} as const,
+);
+
+/** A timeout value (readonly) */
+const ReadOnlyTimeout = defineTimeout(
+	{
+		..._Timeout,
+		..._readonly,
+	} as const,
+);
+
+/** A timeout value (writeonly) */
+const WriteOnlyTimeout = defineTimeout(
+	{
+		..._Timeout,
+		..._writeonly,
+	} as const,
+);
+
 /** A buffer */
 const _Buffer = defineBuffer(
 	{
@@ -704,6 +739,13 @@ export const ValueMetadata = {
 	/** A duration value (writeonly) */
 	WriteOnlyDuration: Object.freeze(WriteOnlyDuration),
 
+	/** A timeout value */
+	Timeout: Object.freeze(_Timeout),
+	/** A timeout value (readonly) */
+	ReadOnlyTimeout: Object.freeze(ReadOnlyTimeout),
+	/** A timeout value (writeonly) */
+	WriteOnlyTimeout: Object.freeze(WriteOnlyTimeout),
+
 	/** A buffer */
 	Buffer: Object.freeze(_Buffer),
 	/** A buffer (readonly) */
@@ -711,3 +753,56 @@ export const ValueMetadata = {
 	/** A buffer (writeonly) */
 	WriteOnlyBuffer: Object.freeze(WriteOnlyBuffer),
 };
+
+/**
+ * Checks if a value is allowed by the given entries.
+ */
+export function isValueAllowed(
+	value: number,
+	entries: readonly AllowedValue[],
+): boolean {
+	for (const entry of entries) {
+		if ("value" in entry) {
+			if (entry.value === value) return true;
+		} else {
+			if (value >= entry.from && value <= entry.to) {
+				const step = entry.step ?? 1;
+				if ((value - entry.from) % step === 0) return true;
+			}
+		}
+	}
+	return false;
+}
+
+/**
+ * Computes the min, max, and (if possible) steps values from parsed allowed entries.
+ */
+export function inferMinMaxStepsFromAllowed(
+	entries: readonly AllowedValue[],
+): { min: number; max: number; steps?: number } | undefined {
+	let min = Infinity;
+	let max = -Infinity;
+
+	const rangeEntries: Array<{ from: number; to: number; step?: number }> = [];
+	for (const entry of entries) {
+		if ("value" in entry) {
+			min = Math.min(min, entry.value);
+			max = Math.max(max, entry.value);
+		} else {
+			min = Math.min(min, entry.from);
+			max = Math.max(max, entry.to);
+			rangeEntries.push(entry);
+		}
+	}
+
+	if (min === Infinity || max === -Infinity) {
+		return undefined;
+	}
+
+	// If there is exactly one range entry with a step, use it as the top-level steps value
+	const steps = rangeEntries.length === 1
+		? rangeEntries[0].step
+		: undefined;
+
+	return { min, max, steps };
+}

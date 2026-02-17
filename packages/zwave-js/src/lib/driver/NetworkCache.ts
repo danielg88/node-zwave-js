@@ -1,7 +1,8 @@
-import type { JsonlDB } from "@alcalzone/jsonl-db";
+import type { AssociationAddress } from "@zwave-js/cc";
 import {
 	type CommandClasses,
 	NodeType,
+	Protocols,
 	SecurityClass,
 	ZWaveError,
 	ZWaveErrorCodes,
@@ -9,17 +10,26 @@ import {
 	dskToString,
 	securityClassOrder,
 } from "@zwave-js/core";
-import type { FileSystem } from "@zwave-js/host";
-import { getEnumMemberName, num2hex, pickDeep } from "@zwave-js/shared";
+import {
+	Bytes,
+	type BytesView,
+	getEnumMemberName,
+	num2hex,
+	pickDeep,
+} from "@zwave-js/shared";
+import type {
+	Database,
+	ReadFile,
+	ReadFileSystemInfo,
+} from "@zwave-js/shared/bindings";
 import { isArray, isObject } from "alcalzone-shared/typeguards";
-import path from "node:path";
+import path from "pathe";
 import {
 	ProvisioningEntryStatus,
 	type SmartStartProvisioningEntry,
-} from "../controller/Inclusion";
-import { DeviceClass } from "../node/DeviceClass";
-import { InterviewStage } from "../node/_Types";
-import type { Driver } from "./Driver";
+} from "../controller/Inclusion.js";
+import { DeviceClass } from "../node/DeviceClass.js";
+import { InterviewStage } from "../node/_Types.js";
 
 /**
  * Defines the keys that are used to store certain properties in the network cache.
@@ -27,6 +37,22 @@ import type { Driver } from "./Driver";
 export const cacheKeys = {
 	controller: {
 		provisioningList: "controller.provisioningList",
+		associations: (groupId: number) => `controller.associations.${groupId}`,
+		securityKeys: (secClass: SecurityClass) =>
+			`controller.securityKeys.${
+				getEnumMemberName(
+					SecurityClass,
+					secClass,
+				)
+			}`,
+		securityKeysLongRange: (secClass: SecurityClass) =>
+			`controller.securityKeyLongRange.${
+				getEnumMemberName(
+					SecurityClass,
+					secClass,
+				)
+			}`,
+		privateKey: "controller.privateKey",
 	},
 	// TODO: somehow these functions should be combined with the pattern matching below
 	node: (nodeId: number) => {
@@ -34,7 +60,9 @@ export const cacheKeys = {
 		return {
 			_baseKey: nodeBaseKey,
 			_securityClassBaseKey: `${nodeBaseKey}securityClasses`,
+			_priorityReturnRouteBaseKey: `${nodeBaseKey}priorityReturnRoute`,
 			interviewStage: `${nodeBaseKey}interviewStage`,
+			bootstrapped: `${nodeBaseKey}bootstrapped`,
 			deviceClass: `${nodeBaseKey}deviceClass`,
 			isListening: `${nodeBaseKey}isListening`,
 			isFrequentListening: `${nodeBaseKey}isFrequentListening`,
@@ -52,6 +80,7 @@ export const cacheKeys = {
 					)
 				}`,
 			dsk: `${nodeBaseKey}dsk`,
+			failedS2Bootstrapping: `${nodeBaseKey}failedS2Bootstrapping`,
 			endpoint: (index: number) => {
 				const endpointBaseKey = `${nodeBaseKey}endpoint.${index}.`;
 				const ccBaseKey = `${endpointBaseKey}commandClass.`;
@@ -65,8 +94,6 @@ export const cacheKeys = {
 				};
 			},
 			hasSUCReturnRoute: `${nodeBaseKey}hasSUCReturnRoute`,
-			associations: (groupId: number) =>
-				`${nodeBaseKey}associations.${groupId}`,
 			priorityReturnRoute: (destinationNodeId: number) =>
 				`${nodeBaseKey}priorityReturnRoute.${destinationNodeId}`,
 			prioritySUCReturnRoute: `${nodeBaseKey}priorityReturnRoute.SUC`,
@@ -90,7 +117,7 @@ export const cacheKeyUtils = {
 		}
 	},
 	nodePropertyFromKey: (key: string): string | undefined => {
-		const match = /^node\.\d+\.(?<property>[^\.]+)$/.exec(key);
+		const match = /^node\.\d+\.(?<property>[^.]+)$/.exec(key);
 		return match?.groups?.property;
 	},
 	isEndpointKey: (key: string): boolean => {
@@ -100,6 +127,14 @@ export const cacheKeyUtils = {
 		const match = /endpoints\.(?<index>\d+)$/.exec(key);
 		if (match) {
 			return parseInt(match.groups!.index, 10);
+		}
+	},
+	destinationFromPriorityReturnRouteKey: (
+		key: string,
+	): number | undefined => {
+		const match = /\.priorityReturnRoute\.(?<nodeId>\d+)$/.exec(key);
+		if (match) {
+			return parseInt(match.groups!.nodeId, 10);
 		}
 	},
 } as const;
@@ -115,10 +150,7 @@ function tryParseInterviewStage(value: unknown): InterviewStage | undefined {
 	}
 }
 
-function tryParseDeviceClass(
-	driver: Driver,
-	value: unknown,
-): DeviceClass | undefined {
+function tryParseDeviceClass(value: unknown): DeviceClass | undefined {
 	if (isObject(value)) {
 		const { basic, generic, specific } = value;
 		if (
@@ -127,7 +159,6 @@ function tryParseDeviceClass(
 			&& typeof specific === "number"
 		) {
 			return new DeviceClass(
-				driver.configManager,
 				basic,
 				generic,
 				specific,
@@ -177,6 +208,15 @@ function tryParseProvisioningList(
 					&& entry.requestedSecurityClasses.every((s) =>
 						isSerializedSecurityClass(s)
 					)))
+			// protocol and supportedProtocols are (supposed to be) stored as strings, not the enum values
+			&& (entry.protocol == undefined
+				|| isSerializedProtocol(entry.protocol))
+			&& (entry.supportedProtocols == undefined || (
+				isArray(entry.supportedProtocols)
+				&& entry.supportedProtocols.every((s) =>
+					isSerializedProtocol(s)
+				)
+			))
 			&& (entry.status == undefined
 				|| isSerializedProvisioningEntryStatus(entry.status))
 		) {
@@ -190,18 +230,28 @@ function tryParseProvisioningList(
 			} as unknown as SmartStartProvisioningEntry;
 			parsed.securityClasses = entry.securityClasses
 				.map((s) => tryParseSerializedSecurityClass(s))
-				.filter((s): s is SecurityClass => s !== undefined);
+				.filter((s) => s !== undefined);
 			if (entry.requestedSecurityClasses) {
 				parsed.requestedSecurityClasses = (
 					entry.requestedSecurityClasses as any[]
 				)
 					.map((s) => tryParseSerializedSecurityClass(s))
-					.filter((s): s is SecurityClass => s !== undefined);
+					.filter((s) => s !== undefined);
 			}
 			if (entry.status != undefined) {
 				parsed.status = ProvisioningEntryStatus[
 					entry.status as any
 				] as any as ProvisioningEntryStatus;
+			}
+			if (entry.protocol != undefined) {
+				parsed.protocol = tryParseSerializedProtocol(entry.protocol);
+			}
+			if (entry.supportedProtocols) {
+				parsed.supportedProtocols = (
+					entry.supportedProtocols as any[]
+				)
+					.map((s) => tryParseSerializedProtocol(s))
+					.filter((s) => s !== undefined);
 			}
 			ret.push(parsed);
 		} else {
@@ -265,6 +315,42 @@ function isSerializedProvisioningEntryStatus(
 	);
 }
 
+function isSerializedProtocol(
+	s: unknown,
+): boolean {
+	// The list of supported protocols has been around since before we started
+	// saving them as their stringified variant, so we
+	// now have to deal with the following variants:
+	// 1. plain numbers representing a valid Protocol: 0
+	// 2. strings representing a valid Protocols: "ZWave"
+	if (typeof s === "number" && s in Protocols) return true;
+	return (
+		typeof s === "string"
+		&& s in Protocols
+		&& typeof Protocols[s as any] === "number"
+	);
+}
+
+function tryParseSerializedProtocol(
+	value: unknown,
+): Protocols | undefined {
+	// The list of supported protocols has been around since before we started
+	// saving them as their stringified variant, so we
+	// now have to deal with the following variants:
+	// 1. plain numbers representing a valid Protocol: 0
+	// 2. strings representing a valid Protocols: "ZWave"
+
+	if (typeof value === "number" && value in Protocols) return value;
+	if (typeof value === "string") {
+		if (
+			(value as any) in Protocols
+			&& typeof Protocols[value as any] === "number"
+		) {
+			return (Protocols as any)[value as any];
+		}
+	}
+}
+
 function tryParseDate(value: unknown): Date | undefined {
 	// Dates are stored as timestamps
 	if (typeof value === "number") {
@@ -273,8 +359,43 @@ function tryParseDate(value: unknown): Date | undefined {
 	}
 }
 
+function tryParseAssociationAddress(
+	value: unknown,
+): AssociationAddress | undefined {
+	if (isObject(value)) {
+		const { nodeId, endpoint } = value;
+		if (typeof nodeId !== "number") return;
+		if (endpoint !== undefined && typeof endpoint !== "number") return;
+
+		return { nodeId, endpoint };
+	}
+}
+
+function tryParseBuffer(
+	value: unknown,
+): BytesView | undefined {
+	if (typeof value === "string") {
+		try {
+			return Bytes.from(value, "hex");
+		} catch {
+			// ignore
+		}
+	}
+}
+
+function tryParseBufferBase64(
+	value: unknown,
+): BytesView | undefined {
+	if (typeof value === "string") {
+		try {
+			return Bytes.from(value, "base64");
+		} catch {
+			// ignore
+		}
+	}
+}
+
 export function deserializeNetworkCacheValue(
-	driver: Driver,
 	key: string,
 	value: unknown,
 ): unknown {
@@ -289,7 +410,7 @@ export function deserializeNetworkCacheValue(
 		);
 	}
 
-	function fail() {
+	function fail(): never {
 		throw new ZWaveError(
 			`Failed to deserialize property "${key}"`,
 			ZWaveErrorCodes.Driver_InvalidCache,
@@ -300,12 +421,12 @@ export function deserializeNetworkCacheValue(
 		case "interviewStage": {
 			value = tryParseInterviewStage(value);
 			if (value) return value;
-			throw fail();
+			fail();
 		}
 		case "deviceClass": {
-			value = tryParseDeviceClass(driver, value);
+			value = tryParseDeviceClass(value);
 			if (value) return value;
-			throw fail();
+			fail();
 		}
 		case "isListening":
 		case "isRouting":
@@ -322,14 +443,18 @@ export function deserializeNetworkCacheValue(
 				case false:
 					return false;
 			}
-			throw fail();
+			fail();
 		}
 
 		case "dsk": {
 			if (typeof value === "string") {
 				return dskFromString(value);
 			}
-			throw fail();
+			fail();
+		}
+
+		case "failedS2Bootstrapping": {
+			return ensureType(value, "boolean");
 		}
 
 		case "supportsSecurity":
@@ -346,7 +471,7 @@ export function deserializeNetworkCacheValue(
 		case "nodeType": {
 			value = tryParseNodeType(value);
 			if (value) return value;
-			throw fail();
+			fail();
 		}
 
 		case "supportedDataRates": {
@@ -356,31 +481,58 @@ export function deserializeNetworkCacheValue(
 			) {
 				return value;
 			}
-			throw fail();
+			fail();
 		}
 
 		case "lastSeen": {
 			value = tryParseDate(value);
 			if (value) return value;
-			throw fail();
+			fail();
 		}
 
 		case "deviceConfigHash": {
-			if (typeof value !== "string") throw fail();
-			try {
-				return Buffer.from(value, "hex");
-			} catch {
-				throw fail();
+			if (typeof value !== "string") fail();
+			const versionMatch = value.match(/^\$v\d+\$/)?.[0];
+			if (versionMatch) {
+				// Versioned hash, stored as base64, preserve the version prefix
+				value = tryParseBufferBase64(value.slice(versionMatch.length));
+				if (value) {
+					value = Bytes.concat([
+						Bytes.from(versionMatch, "utf8"),
+						value as BytesView,
+					]);
+				}
+			} else {
+				// Legacy hash, no version prefix, stored as hex
+				value = tryParseBuffer(value);
 			}
+
+			if (value) return value;
+			fail();
 		}
 	}
 
 	// Other properties
+	if (key.startsWith("controller.associations.")) {
+		value = tryParseAssociationAddress(value);
+		if (value) return value;
+		fail();
+	} else if (key.startsWith("controller.securityKeys.")) {
+		value = tryParseBuffer(value);
+		if (value) return value;
+		fail();
+	}
+
 	switch (key) {
 		case cacheKeys.controller.provisioningList: {
 			value = tryParseProvisioningList(value);
 			if (value) return value;
-			throw fail();
+			fail();
+		}
+		case cacheKeys.controller.privateKey: {
+			value = tryParseBuffer(value);
+			if (value) return value;
+			fail();
 		}
 	}
 
@@ -388,7 +540,6 @@ export function deserializeNetworkCacheValue(
 }
 
 export function serializeNetworkCacheValue(
-	driver: Driver,
 	key: string,
 	value: unknown,
 ): unknown {
@@ -400,7 +551,7 @@ export function serializeNetworkCacheValue(
 		case "deviceClass": {
 			const deviceClass = value as DeviceClass;
 			return {
-				basic: deviceClass.basic.key,
+				basic: deviceClass.basic,
 				generic: deviceClass.generic.key,
 				specific: deviceClass.specific.key,
 			};
@@ -419,7 +570,7 @@ export function serializeNetworkCacheValue(
 			return ret;
 		}
 		case "dsk": {
-			return dskToString(value as Buffer);
+			return dskToString(value as BytesView);
 		}
 		case "lastSeen": {
 			// Dates are stored as timestamps
@@ -427,11 +578,29 @@ export function serializeNetworkCacheValue(
 		}
 
 		case "deviceConfigHash": {
-			return (value as Buffer).toString("hex");
+			// Preserve the version prefix if it exists
+			const valueAsString = Bytes.view(value as BytesView).toString(
+				"utf8",
+			);
+			const versionMatch = valueAsString.match(/^\$v\d+\$/)?.[0];
+			if (versionMatch) {
+				return versionMatch
+					+ Bytes.view(value as BytesView).subarray(
+						versionMatch.length,
+					).toString("base64");
+			} else {
+				// For lecacy hashes, just return the hex representation
+				return Bytes.view(value as BytesView).toString("hex");
+			}
 		}
 	}
 
-	// Other properties
+	// Other dynamic properties
+	if (key.startsWith("controller.securityKeys.")) {
+		return Bytes.view(value as BytesView).toString("hex");
+	}
+
+	// Other fixed properties
 	switch (key) {
 		case cacheKeys.controller.provisioningList: {
 			const ret: any = [];
@@ -452,9 +621,24 @@ export function serializeNetworkCacheValue(
 						entry.status,
 					);
 				}
+				if (entry.protocol != undefined) {
+					serialized.protocol = getEnumMemberName(
+						Protocols,
+						entry.protocol,
+					);
+				}
+				if (entry.supportedProtocols != undefined) {
+					serialized.supportedProtocols = entry.supportedProtocols
+						.map(
+							(p) => getEnumMemberName(Protocols, p),
+						);
+				}
 				ret.push(serialized);
 			}
 			return ret;
+		}
+		case cacheKeys.controller.privateKey: {
+			return Bytes.view(value as BytesView).toString("hex");
 		}
 	}
 
@@ -491,16 +675,23 @@ const legacyPaths = {
 } as const;
 
 export async function migrateLegacyNetworkCache(
-	driver: Driver,
 	homeId: number,
-	networkCache: JsonlDB,
-	valueDB: JsonlDB,
-	storageDriver: FileSystem,
+	networkCache: Database<any>,
+	valueDB: Database<unknown>,
+	fs: ReadFileSystemInfo & ReadFile,
 	cacheDir: string,
 ): Promise<void> {
 	const cacheFile = path.join(cacheDir, `${homeId.toString(16)}.json`);
-	if (!(await storageDriver.pathExists(cacheFile))) return;
-	const legacy = JSON.parse(await storageDriver.readFile(cacheFile, "utf8"));
+	try {
+		const stat = await fs.stat(cacheFile);
+		if (!stat.isFile()) return;
+	} catch {
+		// The file does not exist
+		return;
+	}
+
+	const legacyContents = await fs.readFile(cacheFile);
+	const legacy = JSON.parse(Bytes.view(legacyContents).toString("utf8"));
 
 	const jsonl = networkCache;
 	function tryMigrate(
@@ -541,7 +732,7 @@ export async function migrateLegacyNetworkCache(
 				nodeCacheKeys.deviceClass,
 				node,
 				legacyPaths.node.deviceClass,
-				(v) => tryParseDeviceClass(driver, v),
+				(v) => tryParseDeviceClass(v),
 			);
 			tryMigrate(
 				nodeCacheKeys.isListening,

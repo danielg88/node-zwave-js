@@ -1,5 +1,5 @@
-import { type ZWaveApiVersion, ZWaveLibraryTypes } from "@zwave-js/core/safe";
-import { FunctionType } from "@zwave-js/serial/safe";
+import { type ZWaveApiVersion, ZWaveLibraryTypes } from "@zwave-js/core";
+import { FunctionType } from "@zwave-js/serial";
 
 export interface MockControllerCapabilities {
 	firmwareVersion: string;
@@ -17,6 +17,7 @@ export interface MockControllerCapabilities {
 	isSISPresent: boolean;
 	wasRealPrimary: boolean;
 	isStaticUpdateController: boolean;
+	noNodesIncluded: boolean;
 	sucNodeId: number;
 
 	supportsTimers: boolean;
@@ -31,23 +32,32 @@ export interface MockControllerCapabilities {
 	watchdogEnabled: boolean;
 }
 
+export function getDefaultSupportedFunctionTypes(): FunctionType[] {
+	return [
+		FunctionType.GetSerialApiInitData,
+		FunctionType.GetControllerCapabilities,
+		FunctionType.SendData,
+		FunctionType.SendDataMulticast,
+		FunctionType.SendDataBridge,
+		FunctionType.SendDataMulticastBridge,
+		FunctionType.GetControllerVersion,
+		FunctionType.GetControllerId,
+		FunctionType.GetNodeProtocolInfo,
+		FunctionType.RequestNodeInfo,
+		FunctionType.AssignSUCReturnRoute,
+		FunctionType.DeleteSUCReturnRoute,
+		FunctionType.AddNodeToNetwork,
+		FunctionType.RemoveNodeFromNetwork,
+	];
+}
+
 export function getDefaultMockControllerCapabilities(): MockControllerCapabilities {
 	return {
 		firmwareVersion: "1.0",
 		manufacturerId: 0xffff,
 		productType: 0xffff,
 		productId: 0xfffe,
-		supportedFunctionTypes: [
-			FunctionType.GetSerialApiInitData,
-			FunctionType.GetControllerCapabilities,
-			FunctionType.SendData,
-			FunctionType.SendDataMulticast,
-			FunctionType.GetControllerVersion,
-			FunctionType.GetControllerId,
-			FunctionType.GetNodeProtocolInfo,
-			FunctionType.RequestNodeInfo,
-			FunctionType.AssignSUCReturnRoute,
-		],
+		supportedFunctionTypes: getDefaultSupportedFunctionTypes(),
 
 		controllerType: ZWaveLibraryTypes["Static Controller"],
 		libraryVersion: "Z-Wave 7.17.99",
@@ -61,6 +71,7 @@ export function getDefaultMockControllerCapabilities(): MockControllerCapabiliti
 		isStaticUpdateController: true,
 		wasRealPrimary: true,
 		isUsingHomeIdFromOtherNetwork: false,
+		noNodesIncluded: false,
 		sucNodeId: 0,
 
 		supportsTimers: false,

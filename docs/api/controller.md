@@ -22,7 +22,9 @@ enum ZWaveFeature {
 }
 ```
 
-### `beginInclusion`
+### Including and excluding nodes
+
+#### `beginInclusion`
 
 ```ts
 async beginInclusion(options: InclusionOptions): Promise<boolean>
@@ -96,7 +98,7 @@ type InclusionOptions =
 	};
 ```
 
-For inclusion with _Security S2_, callbacks into the application must be defined as part of the [driver options](#ZWaveOptions) (`inclusionUserCallbacks`). They can optionally be overridden for individual inclusion attempts by setting the `userCallbacks` property in the `InclusionOptions`. The callbacks are defined as follows:
+For inclusion with _Security S2_, callbacks into the application must be defined as part of the [driver options](api/driver.md#ZWaveOptions) (`inclusionUserCallbacks`). They can optionally be overridden for individual inclusion attempts by setting the `userCallbacks` property in the `InclusionOptions`. The callbacks are defined as follows:
 
 <!-- #import InclusionUserCallbacks from "zwave-js" -->
 
@@ -170,6 +172,7 @@ interface PlannedProvisioningEntry {
 	/** The device specific key (DSK) in the form aaaaa-bbbbb-ccccc-ddddd-eeeee-fffff-11111-22222 */
 	dsk: string;
 	securityClasses: SecurityClass[];
+	// ...other fields are irrelevant for this inclusion procedure
 }
 ```
 
@@ -177,7 +180,7 @@ interface PlannedProvisioningEntry {
 
 > [!ATTENTION] The intended use case for this is inclusion after scanning a S2 QR code. Otherwise, care must be taken to give correct information. If the included node has a different DSK than the provided one, the secure inclusion will fail. Furthermore, the node will be granted only those security classes that are requested and the provided list. If there is no overlap, the secure inclusion will fail.
 
-### `stopInclusion`
+#### `stopInclusion`
 
 ```ts
 async stopInclusion(): Promise<boolean>
@@ -185,7 +188,7 @@ async stopInclusion(): Promise<boolean>
 
 Stops the inclusion process for a new node. The returned promise resolves to `true` if stopping the inclusion was successful, `false` if it failed or if it was not active.
 
-### `beginExclusion`
+#### `beginExclusion`
 
 ```ts
 async beginExclusion(options?: ExclusionOptions): Promise<boolean>
@@ -223,7 +226,7 @@ enum ExclusionStrategy {
 
 > [!NOTE] The default behavior is disabling the provisioning entry.
 
-### `stopExclusion`
+#### `stopExclusion`
 
 ```ts
 async stopExclusion(): Promise<boolean>
@@ -231,13 +234,16 @@ async stopExclusion(): Promise<boolean>
 
 Stops the exclusion process to remove a node from the network. The returned promise resolves to `true` if stopping the exclusion was successful, `false` if it failed or if it was not active.
 
-### `provisionSmartStartNode`
+### SmartStart provisioning
+
+#### `provisionSmartStartNode`
 
 ```ts
 provisionSmartStartNode(entry: PlannedProvisioningEntry): void
 ```
 
 Adds the given entry (DSK and security classes) to the controller's SmartStart provisioning list or replaces an existing entry. The node will be included out of band when it powers up.
+If the `protocol` field is set to `Protocols.ZWaveLongRange`, the node will be included using Z-Wave Long Range instead of Z-Wave Classic.
 
 > [!ATTENTION] This method will throw when SmartStart is not supported by the controller!
 
@@ -256,6 +262,14 @@ interface PlannedProvisioningEntry {
 	/** The device specific key (DSK) in the form aaaaa-bbbbb-ccccc-ddddd-eeeee-fffff-11111-22222 */
 	dsk: string;
 
+	/** Which protocol to use for inclusion. Default: Z-Wave Classic */
+	protocol?: Protocols;
+	/**
+	 * The protocols that are **supported** by the device.
+	 * When this is not set, applications should default to Z-Wave classic.
+	 */
+	supportedProtocols?: readonly Protocols[];
+
 	/** The security classes that have been **granted** by the user */
 	securityClasses: SecurityClass[];
 	/**
@@ -273,7 +287,7 @@ interface PlannedProvisioningEntry {
 
 > [!NOTE] This method accepts a `QRProvisioningInformation` which is returned by [`parseQRCodeString`](api/utils.md#parse-s2-or-smartstart-qr-code-strings). You just need to make sure that the QR code is a `SmartStart` QR code by checking the `version` field.
 
-### `unprovisionSmartStartNode`
+#### `unprovisionSmartStartNode`
 
 ```ts
 unprovisionSmartStartNode(dskOrNodeId: string | number): void
@@ -283,7 +297,7 @@ Removes the given DSK or node ID from the controller's SmartStart provisioning l
 
 > [!NOTE] If this entry corresponds to an already-included node, it will **NOT** be excluded.
 
-### `getProvisioningEntry`
+#### `getProvisioningEntry`
 
 ```ts
 getProvisioningEntry(dsk: string): SmartStartProvisioningEntry | undefined
@@ -306,7 +320,7 @@ interface SmartStartProvisioningEntry {
 
 The `nodeId` will be set when the entry corresponds to an included node.
 
-### `getProvisioningEntries`
+#### `getProvisioningEntries`
 
 ```ts
 getProvisioningEntries(): SmartStartProvisioningEntry[]
@@ -332,7 +346,7 @@ To get around this:
 
 ### `getKnownLifelineRoutes`
 
-The routing table of the controller is stored in its memory and not easily accessible during normal operation. Z-Wave JS gets around this by keeping statistics for each node that include the last used routes, the used repeaters, procotol and speed, as well as RSSI readings. This information can be read using
+The routing table of the controller is stored in its memory and not easily accessible during normal operation. Z-Wave JS gets around this by keeping statistics for each node that include the last used routes, the used repeaters, protocol and speed, as well as RSSI readings. This information can be read using
 
 ```ts
 getKnownLifelineRoutes(): ReadonlyMap<number, LifelineRoutes>
@@ -364,7 +378,7 @@ interface LifelineRoutes {
 ```ts
 interface RouteStatistics {
 	/** The protocol and used data rate for this route */
-	protocolDataRate: ProtocolDataRate;
+	protocolDataRate?: ProtocolDataRate;
 	/** Which nodes are repeaters for this route */
 	repeaters: number[];
 
@@ -388,10 +402,10 @@ interface RouteStatistics {
 
 ```ts
 enum ProtocolDataRate {
-	ZWave_9k6 = 1,
-	ZWave_40k = 2,
-	ZWave_100k = 3,
-	LongRange_100k = 4,
+	ZWave_9k6 = 0x01,
+	ZWave_40k = 0x02,
+	ZWave_100k = 0x03,
+	LongRange_100k = 0x04,
 }
 ```
 
@@ -414,6 +428,8 @@ async rebuildNodeRoutes(nodeId: number): Promise<boolean>
 
 Rebuilds routes for a single alive node in the network, updating the neighbor list and assigning fresh routes to association targets. The returned promise resolves to `true` if the process was completed, or `false` if it was unsuccessful.
 
+> [!ATTENTION] Rebuilding routes for a single node will delete existing priority return routes to end nodes and the SUC. It is recommended to first check if priority return routes are known to exist using `getPriorityReturnRoutesCached` and `getPrioritySUCReturnRouteCached` and asking for confirmation before proceeding.
+
 #### `beginRebuildingRoutes`
 
 ```ts
@@ -435,6 +451,8 @@ The `options` argument can be used to skip sleeping nodes:
 interface RebuildRoutesOptions {
 	/** Whether the routes of sleeping nodes should be rebuilt too at the end of the process. Default: true */
 	includeSleeping?: boolean;
+	/** Whether nodes with priority return routes should be included, as those will be deleted. Default: false */
+	deletePriorityReturnRoutes?: boolean;
 }
 ```
 
@@ -614,10 +632,12 @@ As mentioned before, there is unfortunately no way to query return routes from a
 
 ```ts
 getPriorityReturnRouteCached(nodeId: number, destinationNodeId: number): MaybeUnknown<Route> | undefined;
+getPriorityReturnRoutesCached(nodeId: number): Record<number, Route>;
 getPrioritySUCReturnRouteCached(nodeId: number): MaybeUnknown<Route> | undefined;
 ```
 
 - `getPriorityReturnRouteCached` returns a priority return route that was set using `assignPriorityReturnRoute`. If a non-priority return route has been set since assigning the priority route, this will return `UNKNOWN_STATE` (`null`).
+- `getPriorityReturnRoutesCached` returns an object containing the IDs of all known end node destinations a node has priority return routes for and their respective routes.
 - `getPrioritySUCReturnRouteCached` does the same for a route set through `assignPrioritySUCReturnRoute`.
 
 The return type `Route` has the following shape:
@@ -635,7 +655,7 @@ interface Route {
 
 #### Manually assign custom return routes (nodes → controller or nodes → other nodes)
 
-As a last resort, the routes uses by a node can entirely be assigned manually. This uses the `Z-Wave Protocol` command class, which is used internally by the controller and Z-Wave protocol, so this should at least be considered an inofficial way to set return routes.
+As a last resort, the routes uses by a node can entirely be assigned manually. This uses the `Z-Wave Protocol` command class, which is used internally by the controller and Z-Wave protocol, so this should at least be considered an unofficial way to set return routes.
 
 Up to 4 routes for each combination of source and destination node can be set. If less routes are given, the remaining ones will be cleared. Optionally, a priority route can be set, which will always be used for the first transmission attempt. Up to 3 of the other routes will then be used as fallbacks, but no automatically determined routes will be used.
 
@@ -686,9 +706,9 @@ getAllAssociations(nodeId: number): ReadonlyObjectKeyMap<
 	ReadonlyMap<number, readonly AssociationAddress[]>
 >;
 
-isAssociationAllowed(source: AssociationAddress, group: number, destination: AssociationAddress): boolean;
+checkAssociation(source: AssociationAddress, group: number, destination: AssociationAddress): AssociationCheckResult;
 
-addAssociations(source: AssociationAddress, group: number, destinations: AssociationAddress[]): Promise<void>;
+addAssociations(source: AssociationAddress, group: number, destinations: AssociationAddress[], options?: { force?: boolean }): Promise<void>;
 
 removeAssociations(source: AssociationAddress, group: number, destinations: AssociationAddress[]): Promise<void>;
 removeNodeFromAllAssociations(nodeId: number): Promise<void>;
@@ -698,7 +718,7 @@ removeNodeFromAllAssociations(nodeId: number): Promise<void>;
 - `getAllAssociationGroups` returns all association groups of a given **node and all its endpoints**. The returned `Map` uses the endpoint index as keys and its values are `Map`s of group IDs to their definition
 - `getAssociations` returns all defined associations of a given node **or** endpoint. If no endpoint is given, the associations for the root endpoint (`0`) are returned.
 - `getAllAssociations` returns all defined associations of a given **node and all its endpoints**. The returned `Map` uses the source node+endpoint as keys and its values are `Map`s of association group IDs to target node+endpoint.
-- `addAssociations` can be used to add one or more associations to a node's or endpoint's group. You should check if each association is allowed using `isAssociationAllowed` before doing so.
+- `addAssociations` can be used to add one or more associations to a node's or endpoint's group. You should check if each association is allowed using `checkAssociation` before doing so, or use the `force` option to bypass the check (if you actually know what you're doing).
 - To remove a previously added association, use `removeAssociations`
 - A node can be removed from all other nodes' associations using `removeNodeFromAllAssociations`
 
@@ -742,6 +762,30 @@ If the target endpoint is not given, the association is a "node association". If
 
 A target endpoint of `0` (i.e. the root endpoint), the association targets the node itself and acts like a node association for the target node. However, you should note that some devices don't like having a root endpoint association as the lifeline and must be configured with a node association.
 
+#### `AssociationCheckResult` enum
+
+This tells you whether an association is allowed, and if not, why:
+
+<!-- #import AssociationCheckResult from "zwave-js" -->
+
+```ts
+enum AssociationCheckResult {
+	OK = 0x01,
+	/** The association is forbidden, because the destination is a ZWLR node. ZWLR does not support direct communication between end devices. */
+	Forbidden_DestinationIsLongRange,
+	/** The association is forbidden, because the source is a ZWLR node. ZWLR does not support direct communication between end devices. */
+	Forbidden_SourceIsLongRange,
+	/** The association is forbidden, because a node cannot be associated with itself. */
+	Forbidden_SelfAssociation,
+	/** The association is forbidden, because the source node's CC versions require the source and destination node to have the same (highest) security class. */
+	Forbidden_SecurityClassMismatch,
+	/** The association is forbidden, because the source node's CC versions require the source node to have the key for the destination node's highest security class. */
+	Forbidden_DestinationSecurityClassNotGranted,
+	/** The association is forbidden, because none of the CCs the source node sends are supported by the destination. */
+	Forbidden_NoSupportedCCs,
+}
+```
+
 ### Controlling multiple nodes at once (multicast / broadcast)
 
 When controlling multiple nodes, a "waterfall" effect can often be observed, because nodes get the commands after another. This can be avoided by using multicast or broadcast, which sends commands to multiple/all nodes at once.
@@ -774,21 +818,36 @@ Creates a virtual node that can be used to send commands to multiple supporting 
 getBroadcastNode(): VirtualNode
 ```
 
-Returns a reference to the (virtual) broadcast node. This can be used to send a command to all nodes in the network with a single command. You can target individual endpoints as usual.
+Returns a reference to the (virtual) Z-Wave Classic broadcast node. This can be used to send a command to all Z-Wave Classic nodes in the network with a single command. You can target individual endpoints as usual.
 
 > [!NOTE]
-> When the network contains devices with mixed security classes, this will do the same as `getMulticastGroup` instead and send multiple commands.
+> When the network contains Z-Wave Classic devices with mixed security classes, this will do the same as `getMulticastGroup` instead and send multiple commands.
+
+```ts
+getBroadcastNodeLR(): VirtualNode
+```
+
+Returns a reference to the (virtual) Z-Wave LR broadcast node. This can be used to send a command to all Z-Wave LR nodes in the network with a single command. You can target individual endpoints as usual.
+
+> [!NOTE]
+> When the network contains Z-Wave LR devices with mixed security classes, this will do the same as `getMulticastGroup` instead and send multiple commands.
 
 ### Configuring the Z-Wave radio
 
 #### Configure RF region
 
 ```ts
+readonly rfRegion: MaybeNotKnown<RFRegion>
+```
+
+Which RF region the controller is currently set to, or `undefined` if it could not be determined (yet). This value is cached and can be changed through the following API.
+
+```ts
 setRFRegion(region: RFRegion): Promise<boolean>
 getRFRegion(): Promise<RFRegion>
 ```
 
-Configure or read the RF region at the Z-Wave API Module. The possible regions are:
+Configure or read the RF region from the Z-Wave API Module. The possible regions are:
 
 ```ts
 export enum RFRegion {
@@ -801,6 +860,7 @@ export enum RFRegion {
 	"Russia" = 0x07,
 	"China" = 0x08,
 	"USA (Long Range)" = 0x09,
+	"Europe (Long Range)" = 0x0b,
 	"Japan" = 0x20,
 	"Korea" = 0x21,
 	"Unknown" = 0xfe,
@@ -808,7 +868,17 @@ export enum RFRegion {
 }
 ```
 
+> [!NOTE] Long Range capable regions are automatically preferred over their non-LR counterparts. This behavior can be disabled by setting the driver option `rf.preferLRRegion` to `false`.
+
 > [!ATTENTION] Not all controllers support configuring the RF region. These methods will throw if they are not supported
+
+To determine which regions are supported by the current controller, use the following method:
+
+```ts
+getSupportedRFRegions(filterSubsets: boolean): MaybeNotKnown<readonly RFRegion[]>
+```
+
+The `filterSubsets` parameter (`true` by default) can be used to filter out regions that are subsets of other supported regions. For example, if the controller supports both `USA` and `USA (Long Range)`, only `USA (Long Range)` will be returned, since it includes the `USA` region.
 
 #### Configure TX powerlevel
 
@@ -817,7 +887,7 @@ setPowerlevel(powerlevel: number, measured0dBm: number): Promise<boolean>;
 getPowerlevel(): Promise<{powerlevel: number, measured0dBm: number}>;
 ```
 
-Configure or read the TX powerlevel setting of the Z-Wave API. `powerlevel` is the normal powerlevel, `measured0dBm` the measured output power at 0 dBm and serves as a calibration. Both are in dBm and must satisfy the following constraints:
+Configure or read the TX powerlevel setting for Z-Wave Classic. `powerlevel` is the normal powerlevel, `measured0dBm` the measured output power at 0 dBm and serves as a calibration. Both are in dBm and must satisfy the following constraints:
 
 - `powerlevel` between `-10` and either `+12.7`, `+14` or `+20` dBm (depending on the controller)
 - `measured0dBm` between `-10` and `+10` or between `-12.8` and `+12.7` dBm (depending on the controller)
@@ -827,6 +897,60 @@ Unfortunately there doesn't seem to be a way to determine which constrains apply
 > [!ATTENTION] Not all controllers support configuring the TX powerlevel. These methods will throw if they are not supported.
 
 > [!WARNING] Increasing the powerlevel (i.e. "shouting louder") does not improve reception of the controller and may even be **against the law**. Use at your own risk!
+
+#### Configure maximum Long Range TX powerlevel
+
+```ts
+readonly maxLongRangePowerlevel: MaybeNotKnown<number>;
+```
+
+The maximum powerlevel to use for Z-Wave Long Range, or `undefined` if it could not be determined (yet). This value is cached and can be changed through the following API.
+
+```ts
+setMaxLongRangePowerlevel(limit: number): Promise<boolean>;
+getMaxLongRangePowerlevel(): Promise<number>;
+```
+
+Z-Wave Long Range dynamically adjusts its transmit power. This API is used to configure or read the maximum TX power to use for this. The value is in dBm and must be between `-10.0` and `+14.0` or `+20.0`, depending on the controller hardware.
+
+#### Configure Long Range RF channel
+
+```ts
+readonly longRangeChannel: MaybeNotKnown<LongRangeChannel>;
+readonly supportsLongRangeAutoChannelSelection: MaybeNotKnown<boolean>
+```
+
+The channel to use for Z-Wave Long Range, whether automatic channel selection is supported by the controller, or `undefined` if this information could not be determined (yet). These values are cached. The channel can changed through the following API.
+
+```ts
+setLongRangeChannel(
+	channel:
+		| LongRangeChannel.A
+		| LongRangeChannel.B
+		| LongRangeChannel.Auto,
+): Promise<boolean>;
+getLongRangeChannel(): Promise<{
+	channel: LongRangeChannel;
+	supportsAutoChannelSelection: boolean
+}>;
+```
+
+Request the channel setting and capabilities for Z-Wave Long Range. The following channels exist:
+
+<!-- #import LongRangeChannel from "@zwave-js/core" -->
+
+```ts
+enum LongRangeChannel {
+	/** Indicates that Long Range is not supported by the currently set RF region */
+	Unsupported = 0x00,
+	A = 0x01,
+	B = 0x02,
+	/** Z-Wave Long Range Channel automatically selected by the Z-Wave algorithm */
+	Auto = 0xff,
+}
+```
+
+> [!NOTE] `supportsAutoChannelSelection` indicates whether the controller supports automatic channel selection. `LongRangeChannel.Auto` is only allowed if supported.
 
 #### Turn Z-Wave Radio on/off
 
@@ -838,7 +962,65 @@ When accessing the controller memory, the Z-Wave radio **must** be turned off wi
 
 This method returns `true` when turning the radio on or off succeeded, `false` otherwise.
 
+### NVM backup and restore
+
+```ts
+backupNVMRaw(onProgress?: (bytesRead: number, total: number) => void): Promise<Buffer>
+```
+
+Creates a backup of the NVM and returns the raw data as a Buffer. The optional argument can be used to monitor the progress of the operation, which may take several seconds up to a few minutes depending on the NVM size. During this time, the Z-Wave radio will be turned off.
+
+```ts
+restoreNVM(
+	nvmData: Buffer,
+	convertProgress?: (bytesRead: number, total: number) => void,
+	restoreProgress?: (bytesWritten: number, total: number) => void,
+	options?: MigrateNVMOptions,
+): Promise<void>
+```
+
+Restores an NVM backup that was created with `backupNVMRaw`.
+
+?> If the given buffer is in a different NVM format, it is **converted automatically**. If the conversion is not supported, the operation fails before restoring the NVM.
+
+> [!WARNING] A failure during the restore operation may brick your controller. Use at your own risk!
+
+The optional `convertProgress` and `restoreProgress` callbacks can be used to monitor the progress of the operation, which may take several seconds up to a few minutes depending on the NVM size. During this time, the Z-Wave radio will be turned off.
+
+To control which data is preserved during the migration/conversion, the optional `options` argument can be used, which has the following shape:
+
+<!-- #import MigrateNVMOptions from "zwave-js" -->
+
+```ts
+interface MigrateNVMOptions {
+	/** Whether application data will be preserved */
+	preserveApplicationData?: boolean;
+	/** Whether SUC update entries will be preserved */
+	preserveSUCUpdateEntries?: boolean;
+	/** Whether LWR, NLWR and the priority route flag will be preserved */
+	preserveRoutes?: boolean;
+	/** Whether the neighbor table will be preserved */
+	preserveNeighbors?: boolean;
+}
+```
+
+By default, everything is preserved. However, omitting all these optional entries should be fine in most cases.
+
+> [!NOTE] When migrating between different hardware platforms with potentially different RF characteristics, omitting routing and neighbor information may even be beneficial to avoid using suboptimal routes.
+
+```ts
+restoreNVMRaw(nvmData: Buffer, onProgress?: (bytesWritten: number, total: number) => void): Promise<void>
+```
+
+Restores an NVM backup that was created with `backupNVMRaw`. The optional 2nd argument can be used to monitor the progress of the operation, which may take several seconds up to a few minutes depending on the NVM size. The Z-Wave radio will be turned off during this time.
+
+> [!WARNING] The given buffer is **NOT** checked for compatibility with the current stick. To have Z-Wave JS do that, use the `restoreNVM` method instead.
+
+> [!WARNING] A failure during this process may brick your controller. Use at your own risk!
+
 ### Reading from and writing to the controller memory (external NVM)
+
+In most cases, NVM access will be limited to backup and restore operations. For more advanced use cases, low-level operations are also available, see below.
 
 > [!WARNING] The Z-Wave radio **must** be turned off when accessing the NVM.
 
@@ -923,61 +1105,21 @@ Writes a buffer to the external NVM at the given offset. If `endOfFile` is `true
 
 > [!WARNING] This method can write in the full NVM address space and are not offset to start at the application area. Take care not to accidentally overwrite the protocol NVM area!
 
-#### NVM backup and restore
-
-```ts
-backupNVMRaw(onProgress?: (bytesRead: number, total: number) => void): Promise<Buffer>
-```
-
-Creates a backup of the NVM and returns the raw data as a Buffer. The optional argument can be used to monitor the progress of the operation, which may take several seconds up to a few minutes depending on the NVM size.
-
-> [!NOTE] `backupNVMRaw` automatically turns the Z-Wave radio on/off during the backup.
-
-```ts
-restoreNVM(
-	nvmData: Buffer,
-	convertProgress?: (bytesRead: number, total: number) => void,
-	restoreProgress?: (bytesWritten: number, total: number) => void,
-): Promise<void>
-```
-
-Restores an NVM backup that was created with `backupNVMRaw`.
-
-?> If the given buffer is in a different NVM format, it is **converted automatically**. If the conversion is not supported, the operation fails.
-
-The optional `convertProgress` and `restoreProgress` callbacks can be used to monitor the progress of the operation, which may take several seconds up to a few minutes depending on the NVM size.
-
-> [!NOTE] `restoreNVM` automatically turns the Z-Wave radio on/off during the restore.
-
-> [!WARNING] A failure during this process may brick your controller. Use at your own risk!
-
-```ts
-restoreNVMRaw(nvmData: Buffer, onProgress?: (bytesWritten: number, total: number) => void): Promise<void>
-```
-
-Restores an NVM backup that was created with `backupNVMRaw`. The optional 2nd argument can be used to monitor the progress of the operation, which may take several seconds up to a few minutes depending on the NVM size.
-
-> [!NOTE] `restoreNVMRaw` automatically turns the Z-Wave radio on/off during the restore.
-
-> [!WARNING] The given buffer is **NOT** checked for compatibility with the current stick. To have Z-Wave JS do that, use the `restoreNVM` method instead.
-
-> [!WARNING] A failure during this process may brick your controller. Use at your own risk!
-
 ### Updating the firmware of a node (OTA)
 
 > [!NOTE]
 > This section describes updating the firmware of a node using the **Z-Wave JS firmware update service**. If you want to update the firmware of a node using a file, see [`ZWaveNode.updateFirmware`](api/node.md#updatefirmware).
 
-#### `getAvailableFirmwareUpdates`
-
 ```ts
 getAvailableFirmwareUpdates(nodeId: number, options?: GetFirmwareUpdatesOptions): Promise<FirmwareUpdateInfo[]>
+getAllAvailableFirmwareUpdates(options?: GetFirmwareUpdatesOptions): Promise<Map<number, FirmwareUpdateInfo[]>>
 ```
 
-Retrieves the available firmware updates for the given node from the [Z-Wave JS firmware update service](https://github.com/zwave-js/firmware-updates/). The following options are available to control the behavior:
+Retrieves the available firmware updates for the given node or all nodes at once from the [Z-Wave JS firmware update service](https://github.com/zwave-js/firmware-updates/).
 
-<!-- TODO: Figure out why this cannot be imported automatically:
-#import GetFirmwareUpdatesOptions from "zwave-js" -->
+The following options are available to control the behavior:
+
+<!-- #import GetFirmwareUpdatesOptions from "zwave-js" -->
 
 ```ts
 interface GetFirmwareUpdatesOptions {
@@ -987,10 +1129,30 @@ interface GetFirmwareUpdatesOptions {
 	additionalUserAgentComponents?: Record<string, string>;
 	/** Whether the returned firmware upgrades should include prereleases from the `"beta"` channel. Default: `false`. */
 	includePrereleases?: boolean;
+	/**
+	 * Can be used to specify the RF region if the Z-Wave controller
+	 * does not support querying this information.
+	 *
+	 * **WARNING:** Specifying the wrong region may result in bricking the device!
+	 *
+	 * For this reason, the specified value is only used as a fallback
+	 * if the RF region of the controller is not already known.
+	 */
+	rfRegion?: RFRegion;
 }
 ```
 
-This method returns an array with all available firmware updates for the given node. The entries of the array have the following form:
+`getAvailableFirmwareUpdates` returns an array of available updates for the given node ID, or an empty array if no updates are available.
+
+`getAllAvailableFirmwareUpdates` returns a `Map` where the keys are the node IDs and the values are arrays of available updates for the respective node. Devices that are not known to the firmware update service are omitted from the map.
+
+> [!ATTENTION] For backwards compatibility reasons, you cannot distinguish between devices that have no updates and devices that are not known to the firmware update service when using `getAvailableFirmwareUpdates`.
+>
+> It is strongly recommended to use `getAllAvailableFirmwareUpdates` instead, which omits unknown devices from the result.
+>
+> Under the hood, both methods perform a bulk request to the firmware update service including the information for all nodes that have been identified so far. Results are cached, so repeated calls to either method will not result in additional HTTP requests.
+
+The entries of the array have the following form:
 
 ```ts
 type FirmwareUpdateInfo = {
@@ -1037,11 +1199,9 @@ In addition, the `channel` property indicates which release channel an upgrade i
 
 Many Z-Wave devices only have a single upgradeable firmware target (chip), so the `files` array will usually contain a single entry. If there are more, the entries must be applied in the order they are defined.
 
-> [!WARNING] This method **does not** rely on cached data to identify a node, so sleeping nodes need to be woken up for this to work. If a sleeping node is not woken up within a minute after calling this, the method will throw. You can schedule the check when a node wakes up using the [`waitForWakeup`](api/node#waitForWakeup) method.
-
 > [!NOTE] Calling this will result in an HTTP request to the firmware update service at https://firmware.zwave-js.io
 
-This method requires an API key to be set in the [driver options](#ZWaveOptions) under `apiKeys`. Refer to https://github.com/zwave-js/firmware-updates/ to request a key (free for open source projects and non-commercial use). The API key can also be passed via the `options` argument:
+This method requires an API key to be set in the [driver options](api/driver.md#ZWaveOptions) under `apiKeys`. Refer to https://github.com/zwave-js/firmware-updates/ to request a key (free for open source projects and non-commercial use). The API key can also be passed via the `options` argument:
 
 <!-- #import GetFirmwareUpdatesOptions from "zwave-js" -->
 
@@ -1053,6 +1213,16 @@ interface GetFirmwareUpdatesOptions {
 	additionalUserAgentComponents?: Record<string, string>;
 	/** Whether the returned firmware upgrades should include prereleases from the `"beta"` channel. Default: `false`. */
 	includePrereleases?: boolean;
+	/**
+	 * Can be used to specify the RF region if the Z-Wave controller
+	 * does not support querying this information.
+	 *
+	 * **WARNING:** Specifying the wrong region may result in bricking the device!
+	 *
+	 * For this reason, the specified value is only used as a fallback
+	 * if the RF region of the controller is not already known.
+	 */
+	rfRegion?: RFRegion;
 }
 ```
 
@@ -1082,36 +1252,129 @@ Returns whether an OTA firmware update is in progress for any node.
 
 ### Updating the firmware of the controller (OTW)
 
+See [`driver.firmwareUpdateOTW`](api/driver#updating-the-firmware-of-the-z-wave-module-otw).
+
+### Joining and leaving a network
+
+Aside from managing its own network, Z-Wave JS can also become a secondary controller and join an existing network. This is done with the following APIs:
+
+#### `beginJoiningNetwork`
+
 ```ts
-firmwareUpdateOTW(data: Buffer): Promise<ControllerFirmwareUpdateResult>
+beginJoiningNetwork(options?: JoinNetworkOptions): Promise<JoinNetworkResult>
 ```
 
-> [!WARNING] We don't take any responsibility if devices upgraded using Z-Wave JS don't work after an update. Always double-check that the correct update is about to be installed.
+Starts the process to join another network. The result indicates whether the process was started or if there was an error:
 
-Performs an over-the-wire (OTW) firmware update for the controller using the given firmware image. To do so, the controller gets put in bootloader mode where a new firmware image can be uploaded.
-
-> [!WARNING] A failure during this process may leave your controller in recovery mode, rendering it unusable until a correct firmware image is uploaded.
-
-To keep track of the update progress, use the [`"firmware update progress"` and `"firmware update finished"` events](api/controller#quotfirmware-update-progressquot) of the controller.
-
-The return value indicates whether the update was successful and includes an error code that can be used to determine the reason for a failure. This is the same information that is emitted using the `"firmware update finished"` event:
-
-<!-- #import ControllerFirmwareUpdateResult from "zwave-js" -->
+<!-- #import JoinNetworkResult from "zwave-js" -->
 
 ```ts
-interface ControllerFirmwareUpdateResult {
-	success: boolean;
-	status: ControllerFirmwareUpdateStatus;
+enum JoinNetworkResult {
+	/** The process to join the network was started successfully */
+	OK,
+	/** Another join/leave process is already in progress. */
+	Error_Busy,
+	/** Joining another network is not permitted due to the controller's network role */
+	Error_NotPermitted,
+	/** There was an unknown error while joining the network */
+	Error_Failed,
 }
 ```
 
-### `isFirmwareUpdateInProgress`
+The progress will be reported through the [`"network found"`](#quotnetwork-foundquot), [`"network joined"`](#quotnetwork-joinedquot), and/or [`"joining network failed"`](#quotjoining-network-failedquot) events.
+
+> [!NOTE]
+> Joining another network is not permitted under the following conditions:
+>
+> - **Primary controllers:** If they have already included any other nodes in their network
+> - **Secondary controllers:** If they are functioning as a SUC (Static Update Controller)
+>
+> In these cases, the controller needs to be [hard reset](api/driver.md#hardreset) before it can join another network.
+
+The options parameter is used to specify the joining strategy and provide callbacks to the application which may be necessary to support joining with Security S2. Currently, only one strategy is defined:
+
+- `JoinStrategy.Default`: Leave the choice of encryption (Security S2, Security S0 or no encryption) up to the including controller. This is the default when no options are specified.
+
+Depending on the chosen inclusion strategy, the options object requires additional properties:
+
+<!-- #import JoinNetworkOptions from "zwave-js" -->
 
 ```ts
-isFirmwareUpdateInProgress(): boolean;
+type JoinNetworkOptions = {
+	strategy: JoinNetworkStrategy.Default;
+	/**
+	 * Allows overriding the user callbacks for this attempt at joining a network.
+	 * If not given, the join network user callbacks of the driver options will be used.
+	 */
+	userCallbacks?: JoinNetworkUserCallbacks;
+};
 ```
 
-Return whether a firmware update is in progress for the controller.
+For joining with _Security S2_, callbacks into the application should be defined as part of the [driver options](api/driver.md#ZWaveOptions) (`joinNetworkUserCallbacks`). They can optionally be overridden for individual inclusion attempts by setting the `userCallbacks` property in the `JoinNetworkOptions`.
+
+> [!ATTENTION]
+> If the callbacks are not defined, the application should have an appropriate way of displaying the controller's DSK to the user to enable joining with `S2 Authenticated` and `S2 Access Control`. The DSK can be read using the [`dsk`](#dsk) property.
+
+The callbacks are defined as follows:
+
+<!-- #import JoinNetworkUserCallbacks from "zwave-js" -->
+
+```ts
+interface JoinNetworkUserCallbacks {
+	/**
+	 * Instruct the application to display the controller's DSK so the user can enter it in the including controller's UI.
+	 * @param dsk The partial DSK in the form `aaaaa-bbbbb-ccccc-ddddd-eeeee-fffff-11111-22222`
+	 */
+	showDSK(dsk: string): void;
+
+	/**
+	 * Called by the driver when the DSK has been verified, or the bootstrapping has timed out, and user interaction is no longer necessary.
+	 * The application should hide any prompts created by joining a network.
+	 */
+	done(): void;
+}
+```
+
+#### `stopJoiningNetwork`
+
+```ts
+async stopJoiningNetwork(): Promise<boolean>
+```
+
+Stops the process to join a network. The returned promise resolves to `true` if stopping was successful, `false` if it failed or if it was not active.
+
+#### `beginLeavingNetwork`
+
+```ts
+async beginLeavingNetwork(): Promise<LeaveNetworkResult>
+```
+
+Starts the process to leave the current network. The result indicates whether the process was started or if there was an error:
+
+<!-- #import LeaveNetworkResult from "zwave-js" -->
+
+```ts
+enum LeaveNetworkResult {
+	/** The process to leave the network was started successfully */
+	OK,
+	/** Another join/leave process is already in progress. */
+	Error_Busy,
+	/** Leaving the network is not permitted due to the controller's network role */
+	Error_NotPermitted,
+	/** There was an unknown error while leaving the network */
+	Error_Failed,
+}
+```
+
+The progress will be reported through the [`"network left"`](#quotnetwork-leftquot) or [`"leaving network failed"`](#quotleaving-network-failedquot) events.
+
+#### `stopLeavingNetwork`
+
+```ts
+async stopLeavingNetwork(): Promise<boolean>
+```
+
+Stops the process to leave the current network. The returned promise resolves to `true` if stopping was successful, `false` if it failed or if it was not active.
 
 ## Controller properties
 
@@ -1146,18 +1409,18 @@ Returns the type of the Z-Wave library that is supported by the controller hardw
 
 ```ts
 enum ZWaveLibraryTypes {
-	"Unknown" = 0,
-	"Static Controller" = 1,
-	"Controller" = 2,
-	"Enhanced Slave" = 3,
-	"Slave" = 4,
-	"Installer" = 5,
-	"Routing Slave" = 6,
-	"Bridge Controller" = 7,
-	"Device under Test" = 8,
-	"N/A" = 9,
-	"AV Remote" = 10,
-	"AV Device" = 11,
+	"Unknown",
+	"Static Controller",
+	"Controller",
+	"Enhanced Slave",
+	"Slave",
+	"Installer",
+	"Routing Slave",
+	"Bridge Controller",
+	"Device under Test",
+	"N/A",
+	"AV Remote",
+	"AV Device",
 }
 ```
 
@@ -1202,6 +1465,14 @@ Returns the ID of the controller in the current network.
 * readonly supportsTimers: boolean
 -->
 
+#### `dsk`
+
+```ts
+dsk(): Buffer
+```
+
+Returns the controller's DSK in binary format.
+
 ### `status`
 
 ```ts
@@ -1215,11 +1486,11 @@ This property tracks the status of the controller. Valid values are:
 ```ts
 enum ControllerStatus {
 	/** The controller is ready to accept commands and transmit */
-	Ready = 0,
+	Ready,
 	/** The controller is unresponsive */
-	Unresponsive = 1,
+	Unresponsive,
 	/** The controller is unable to transmit */
-	Jammed = 2,
+	Jammed,
 }
 ```
 
@@ -1232,6 +1503,14 @@ readonly isRebuildingRoutes: boolean;
 ```
 
 Returns whether the routes are currently being rebuilt for one or more nodes.
+
+### `rebuildRoutesProgress`
+
+```ts
+readonly rebuildRoutesProgress: ReadonlyMap<number, RebuildRoutesStatus> | undefined;
+```
+
+If routes are currently being rebuilt for the entire network, this returns the current progress as a map of each node's ID and its status.
 
 ### `inclusionState`
 
@@ -1267,16 +1546,24 @@ readonly rfRegion: RFRegion | undefined
 Which RF region the controller is currently set to, or `undefined` if it could not be determined (yet).
 This value is cached and updated automatically when using [`getRFRegion` or `setRFRegion`](#configure-rf-region).
 
+### `supportsLongRange`
+
+```ts
+readonly supportsLongRange: MaybeNotKnown<boolean>;
+```
+
+Returns whether the controller supports the Z-Wave Long Range protocol. This depends on the configured RF region.
+
 ## Controller events
 
 The `Controller` class inherits from the Node.js [EventEmitter](https://nodejs.org/api/events.html#events_class_eventemitter) and thus also supports its methods like `on`, `removeListener`, etc. The available events are available:
 
 ### `"inclusion started"`
 
-The process to include a node into the network was started successfully. The event handler takes a parameter which tells you whether the inclusion should be secure or not:
+The process to include a node into the network was started successfully. The event handler has a parameter which indicates which inclusion strategy is used to include the node, and which can also be used to determine whether the inclusion is supposed to be secure.
 
 ```ts
-(secure: boolean) => void
+(strategy: InclusionStrategy) => void
 ```
 
 > [!NOTE]
@@ -1293,6 +1580,31 @@ A node could not be included into or excluded from the network for some reason.
 ### `"inclusion stopped"` / `"exclusion stopped"`
 
 The process to include or exclude a node was stopped successfully. Note that these events are also emitted after a node was included or excluded.
+
+### `"inclusion state changed"`
+
+The controller's inclusion state has changed. The new state is passed as an argument.
+
+```ts
+(state: InclusionState) => void
+```
+
+<!-- #import InclusionState from "zwave-js" -->
+
+```ts
+enum InclusionState {
+	/** The controller isn't doing anything regarding inclusion. */
+	Idle,
+	/** The controller is waiting for a node to be included. */
+	Including,
+	/** The controller is waiting for a node to be excluded. */
+	Excluding,
+	/** The controller is busy including or excluding a node. */
+	Busy,
+	/** The controller listening for SmartStart nodes to announce themselves. */
+	SmartStart,
+}
+```
 
 ### `"node found"`
 
@@ -1483,63 +1795,11 @@ interface ControllerStatistics {
 			average: number;
 			current: number;
 		};
+		channel3?: {
+			average: number;
+			current: number;
+		};
 	};
-}
-```
-
-### `"firmware update progress"`
-
-```ts
-(progress: ControllerFirmwareUpdateProgress) => void
-```
-
-Firmware update progress has been made. The callback arguments gives information about the progress of the update:
-
-<!-- #import ControllerFirmwareUpdateProgress from "zwave-js" -->
-
-```ts
-interface ControllerFirmwareUpdateProgress {
-	/** How many fragments of the firmware update have been transmitted. Together with `totalFragments` this can be used to display progress. */
-	sentFragments: number;
-	/** How many fragments the firmware update consists of. */
-	totalFragments: number;
-	/** The total progress of the firmware update in %, rounded to two digits. */
-	progress: number;
-}
-```
-
-### `"firmware update finished"`
-
-```ts
-(result: ControllerFirmwareUpdateResult) => void;
-```
-
-The firmware update process is finished. The `result` argument looks like this indicates whether the update was successful:
-
-<!-- #import ControllerFirmwareUpdateResult from "zwave-js" -->
-
-```ts
-interface ControllerFirmwareUpdateResult {
-	success: boolean;
-	status: ControllerFirmwareUpdateStatus;
-}
-```
-
-Its `status` property contains more details on potential errors.
-
-<!-- #import ControllerFirmwareUpdateStatus from "zwave-js" -->
-
-```ts
-enum ControllerFirmwareUpdateStatus {
-	Error_Timeout = 0,
-	/** The maximum number of retry attempts for a firmware fragments were reached */
-	Error_RetryLimitReached,
-	/** The update was aborted by the bootloader */
-	Error_Aborted,
-	/** This controller does not support firmware updates */
-	Error_NotSupported,
-
-	OK = 0xff,
 }
 ```
 
@@ -1554,4 +1814,30 @@ This is emitted when another node instructs Z-Wave JS to identify itself using t
 > [!NOTE] Although support for this seems to be a certification requirement, it is currently unclear how this requirement must be fulfilled for controllers. The specification only refers to nodes:
 > The node is RECOMMENDED to use a visible LED for an identify function if it has an LED. If the node is itself a light source, e.g. a light bulb, this MAY be used in place of a dedicated LED.
 >
-> The event signature may be extended to accomodate this after clarification.
+> The event signature may be extended to accommodate this after clarification.
+
+### `"network found"`
+
+This is emitted while joining another network, as soon as the inclusion is successful.
+
+```ts
+(homeId: number, ownNodeId: number) => void
+```
+
+> [!NOTE] Applications should wait before interacting with the network until the `"network joined"` event is received.
+
+### `"network joined"`
+
+This is emitted after joining another network, once security bootstrapping is done or the network is joined without security.
+
+### `"joining network failed"`
+
+This is emitted if joining another network failed. In this case, the `"network found"` and `"network joined"` events will not be emitted.
+
+### `"network left"`
+
+This is emitted after successfully leaving the current network.
+
+### `"joining network failed"`
+
+This is emitted if leaving the current network failed. In this case, the `"network left"` event will not be emitted.

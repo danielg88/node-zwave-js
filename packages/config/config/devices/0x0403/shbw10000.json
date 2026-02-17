@@ -16,16 +16,18 @@
 	"paramInformation": [
 		{
 			"#": "10",
+			"$purpose": "reporting_threshold.low_battery",
 			"label": "Low Battery Alarm Level",
-			"unit": "percent",
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 10,
 			"maxValue": 50,
 			"defaultValue": 10
 		},
 		{
 			"#": "12",
-			"label": "PIR sensitivity",
+			"$purpose": "motion_sensitivity",
+			"label": "PIR Sensitivity",
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 10,
@@ -39,16 +41,17 @@
 		},
 		{
 			"#": "13",
-			"label": "Waiting time between two PIR triggers",
-			"unit": "seconda",
+			"$purpose": "motion_retrigger_interval",
+			"label": "Waiting Time Between Two PIR Triggers",
 			"valueSize": 2,
+			"unit": "seconds",
 			"minValue": 5,
 			"maxValue": 15300,
 			"defaultValue": 30
 		},
 		{
 			"#": "14",
-			"label": "BASIC SET Command after PIR triggering",
+			"label": "Basic Set Command After PIR Triggering",
 			"valueSize": 1,
 			"defaultValue": 0,
 			"allowManualEntry": false,
@@ -65,24 +68,24 @@
 		},
 		{
 			"#": "15",
-			"label": "Exchange of BASIC SET value and PIR status",
+			"label": "Exchange of Basic Set Value and PIR Status",
 			"valueSize": 1,
 			"defaultValue": 0,
 			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "PIR trip = BASIC SET 256",
+					"label": "PIR trip = Basic Set 256",
 					"value": 0
 				},
 				{
-					"label": "PIR trip = BASIC SET 0",
+					"label": "PIR trip = Basic Set 0",
 					"value": 1
 				}
 			]
 		},
 		{
 			"#": "100",
-			"label": "Reset parameters 101-104 to factory defaults",
+			"label": "Reset Parameters 101-104 to Factory Defaults",
 			"valueSize": 1,
 			"minValue": 0,
 			"maxValue": 1,
@@ -96,7 +99,8 @@
 		},
 		{
 			"#": "101",
-			"label": "Temperature report Time",
+			"$purpose": "reporting_interval.temperature",
+			"label": "Temperature Report Time",
 			"valueSize": 4,
 			"minValue": 0,
 			"maxValue": 2678400,
@@ -110,7 +114,8 @@
 		},
 		{
 			"#": "102",
-			"label": "Humidity report Time",
+			"$purpose": "reporting_interval.humidity",
+			"label": "Humidity Report Time",
 			"valueSize": 4,
 			"minValue": 0,
 			"maxValue": 2678400,
@@ -124,7 +129,8 @@
 		},
 		{
 			"#": "103",
-			"label": "Brightness report Time",
+			"$purpose": "reporting_interval.brightness",
+			"label": "Brightness Report Time",
 			"valueSize": 4,
 			"minValue": 0,
 			"maxValue": 2678400,
@@ -132,7 +138,8 @@
 		},
 		{
 			"#": "104",
-			"label": "Battery report Time",
+			"$purpose": "reporting_interval.battery",
+			"label": "Battery Report Time",
 			"valueSize": 4,
 			"minValue": 0,
 			"maxValue": 2678400,
@@ -163,7 +170,7 @@
 		},
 		{
 			"#": "111",
-			"label": "Temperature report Threshold",
+			"label": "Temperature Report Threshold",
 			"valueSize": 2,
 			"minValue": 1,
 			"maxValue": 500,
@@ -171,18 +178,20 @@
 		},
 		{
 			"#": "112",
-			"label": "Humidity report Threshold",
-			"unit": "percent",
+			"$purpose": "reporting_threshold.humidity",
+			"label": "Humidity Report Threshold",
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 1,
 			"maxValue": 32,
 			"defaultValue": 5
 		},
 		{
 			"#": "113",
-			"label": "Brightness report Threshold",
-			"unit": "Lux",
+			"$purpose": "reporting_threshold.brightness",
+			"label": "Brightness Report Threshold",
 			"valueSize": 2,
+			"unit": "Lux",
 			"minValue": 1,
 			"maxValue": 65528,
 			"defaultValue": 150,
@@ -190,9 +199,10 @@
 		},
 		{
 			"#": "114",
-			"label": "Battery report Threshold",
-			"unit": "percent",
+			"$purpose": "reporting_threshold.battery",
+			"label": "Battery Report Threshold",
 			"valueSize": 1,
+			"unit": "%",
 			"minValue": 1,
 			"maxValue": 100,
 			"defaultValue": 10

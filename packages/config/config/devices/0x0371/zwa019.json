@@ -85,13 +85,13 @@
 		},
 		{
 			"#": "16",
+			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Change Report Trigger",
 			"valueSize": 1,
 			"unit": "0.1 °(C/F)",
 			"minValue": 0,
 			"maxValue": 100,
 			"defaultValue": 20,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",
@@ -101,13 +101,13 @@
 		},
 		{
 			"#": "17",
+			"$purpose": "reporting_threshold.humidity",
 			"label": "Humidity Change Report Trigger",
 			"valueSize": 1,
 			"unit": "%",
 			"minValue": 0,
 			"maxValue": 20,
 			"defaultValue": 5,
-			"unsigned": true,
 			"options": [
 				{
 					"label": "Disable",

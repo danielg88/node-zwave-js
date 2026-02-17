@@ -14,8 +14,8 @@ import {
 	compareNumberOrString,
 } from "alcalzone-shared/comparable";
 import type { DeferredPromise } from "alcalzone-shared/deferred-promise";
-import { NodeStatus } from "../node/_Types";
-import type { Driver } from "./Driver";
+import { NodeStatus } from "../node/_Types.js";
+import type { Driver } from "./Driver.js";
 
 export interface MessageGenerator {
 	parent: Transaction;
@@ -56,6 +56,14 @@ export class Transaction implements Comparable<Transaction> {
 	) {
 		// Give the message generator a reference to this transaction
 		options.parts.parent = this;
+
+		// Initialize class fields
+		this.promise = options.promise;
+		this.message = options.message;
+		this.priority = options.priority;
+		this.parts = options.parts;
+		this.listener = options.listener;
+
 		// We need create the stack on a temporary object or the Error
 		// class will try to print the message
 		const tmp = { message: "" };
@@ -72,6 +80,8 @@ export class Transaction implements Comparable<Transaction> {
 				"creationTimestamp",
 				"changeNodeStatusOnTimeout",
 				"pauseSendThread",
+				"priority",
+				"tag",
 				"requestWakeUpOnDemand",
 			] as const
 		) {
@@ -85,17 +95,16 @@ export class Transaction implements Comparable<Transaction> {
 	}
 
 	/** Will be resolved/rejected by the Send Thread Machine when the entire transaction is handled */
-	public readonly promise: DeferredPromise<Message | void> =
-		this.options.promise;
+	public readonly promise: DeferredPromise<Message | void>;
 
 	/** The "primary" message this transaction contains, e.g. the un-encapsulated version of a SendData request */
-	public readonly message: Message = this.options.message;
+	public readonly message: Message;
 
 	/** The message generator to create the actual messages for this transaction */
-	public readonly parts: MessageGenerator = this.options.parts;
+	public readonly parts: MessageGenerator;
 
 	/** A callback which gets called with state updates of this transaction */
-	private listener?: TransactionProgressListener = this.options.listener;
+	private listener?: TransactionProgressListener;
 
 	private _progress: TransactionProgress | undefined;
 	public setProgress(progress: TransactionProgress): void {
@@ -156,7 +165,7 @@ export class Transaction implements Comparable<Transaction> {
 	}
 
 	/** The priority of this transaction */
-	public priority: MessagePriority = this.options.priority;
+	public priority: MessagePriority;
 
 	/** The timestamp at which the transaction was created */
 	public creationTimestamp: number = highResTimestamp();
@@ -185,8 +194,8 @@ export class Transaction implements Comparable<Transaction> {
 			_this: Transaction,
 			_other: Transaction,
 		): CompareResult | undefined => {
-			const thisNode = _this.message.getNodeUnsafe(this.driver);
-			const otherNode = _other.message.getNodeUnsafe(this.driver);
+			const thisNode = _this.message.tryGetNode(this.driver);
+			const otherNode = _other.message.tryGetNode(this.driver);
 
 			// We don't require existence of the node object
 			// If any transaction is not for a node, it targets the controller
@@ -213,8 +222,8 @@ export class Transaction implements Comparable<Transaction> {
 			_this: Transaction,
 			_other: Transaction,
 		): CompareResult | undefined => {
-			const thisNode = _this.message.getNodeUnsafe(this.driver);
-			const otherNode = _other.message.getNodeUnsafe(this.driver);
+			const thisNode = _this.message.tryGetNode(this.driver);
+			const otherNode = _other.message.tryGetNode(this.driver);
 			if (thisNode && otherNode) {
 				// Both nodes exist
 				const thisListening = thisNode.isListening

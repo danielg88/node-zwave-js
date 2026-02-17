@@ -1,49 +1,51 @@
 import {
 	CommandClasses,
-	type IVirtualEndpoint,
-	type IZWaveEndpoint,
+	type GetNode,
+	type NodeId,
+	type SupportsCC,
+	type WithAddress,
 	ZWaveError,
 	ZWaveErrorCodes,
 	validatePayload,
-} from "@zwave-js/core/safe";
-import type { ZWaveApplicationHost, ZWaveHost } from "@zwave-js/host/safe";
-import { staticExtends } from "@zwave-js/shared/safe";
+} from "@zwave-js/core";
+import { Bytes, type BytesView } from "@zwave-js/shared";
 import { validateArgs } from "@zwave-js/transformers";
-import { CCAPI } from "../lib/API";
+import { CCAPI, type CCAPIEndpoint, type CCAPIHost } from "../lib/API.js";
 import {
-	type CCCommandOptions,
+	type CCRaw,
 	CommandClass,
-	type CommandClassDeserializationOptions,
-	gotDeserializationOptions,
-} from "../lib/CommandClass";
+	type InterviewContext,
+	type RefreshValuesContext,
+} from "../lib/CommandClass.js";
 import {
 	API,
 	commandClass,
 	expectedCCResponse,
 	implementedVersion,
-} from "../lib/CommandClassDecorators";
-import { ManufacturerSpecificCCValues } from "./ManufacturerSpecificCC";
+} from "../lib/CommandClassDecorators.js";
+import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
+import { ManufacturerSpecificCCValues } from "./ManufacturerSpecificCC.js";
 import {
 	getManufacturerId,
 	getManufacturerProprietaryAPI,
 	getManufacturerProprietaryCCConstructor,
-} from "./manufacturerProprietary/Decorators";
+} from "./manufacturerProprietary/Decorators.js";
 
 export type ManufacturerProprietaryCCConstructor<
 	T extends typeof ManufacturerProprietaryCC =
 		typeof ManufacturerProprietaryCC,
 > = T & {
 	// I don't like the any, but we need it to support half-implemented CCs (e.g. report classes)
-	new (host: ZWaveHost, options: any): InstanceType<T>;
+	new (options: any): InstanceType<T>;
 };
 
 @API(CommandClasses["Manufacturer Proprietary"])
 export class ManufacturerProprietaryCCAPI extends CCAPI {
 	public constructor(
-		applHost: ZWaveApplicationHost,
-		endpoint: IZWaveEndpoint | IVirtualEndpoint,
+		host: CCAPIHost,
+		endpoint: CCAPIEndpoint,
 	) {
-		super(applHost, endpoint);
+		super(host, endpoint);
 
 		// Read the manufacturer ID from Manufacturer Specific CC
 		const manufacturerId = this.getValueDB().getValue<number>(
@@ -58,7 +60,7 @@ export class ManufacturerProprietaryCCAPI extends CCAPI {
 				SpecificAPIConstructor != undefined
 				&& new.target !== SpecificAPIConstructor
 			) {
-				return new SpecificAPIConstructor(applHost, endpoint);
+				return new SpecificAPIConstructor(host, endpoint);
 			}
 		}
 	}
@@ -66,30 +68,30 @@ export class ManufacturerProprietaryCCAPI extends CCAPI {
 	@validateArgs()
 	public async sendData(
 		manufacturerId: number,
-		data?: Buffer,
+		data?: BytesView,
 	): Promise<void> {
-		const cc = new ManufacturerProprietaryCC(this.applHost, {
+		const cc = new ManufacturerProprietaryCC({
 			nodeId: this.endpoint.nodeId,
-			endpoint: this.endpoint.index,
+			endpointIndex: this.endpoint.index,
 			manufacturerId,
 		});
-		cc.payload = data ?? Buffer.allocUnsafe(0);
+		cc.payload = data ? Bytes.view(data) : new Bytes();
 
-		await this.applHost.sendCommand(cc, this.commandOptions);
+		await this.host.sendCommand(cc, this.commandOptions);
 	}
 
 	@validateArgs()
-	// eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
-	public async sendAndReceiveData(manufacturerId: number, data?: Buffer) {
-		const cc = new ManufacturerProprietaryCC(this.applHost, {
+	// oxlint-disable-next-line typescript/explicit-module-boundary-types
+	public async sendAndReceiveData(manufacturerId: number, data?: BytesView) {
+		const cc = new ManufacturerProprietaryCC({
 			nodeId: this.endpoint.nodeId,
-			endpoint: this.endpoint.index,
+			endpointIndex: this.endpoint.index,
 			manufacturerId,
 			unspecifiedExpectsResponse: true,
 		});
-		cc.payload = data ?? Buffer.allocUnsafe(0);
+		cc.payload = data ? Bytes.view(data) : new Bytes();
 
-		const response = await this.applHost.sendCommand<
+		const response = await this.host.sendCommand<
 			ManufacturerProprietaryCC
 		>(
 			cc,
@@ -104,12 +106,18 @@ export class ManufacturerProprietaryCCAPI extends CCAPI {
 	}
 }
 
-export interface ManufacturerProprietaryCCOptions extends CCCommandOptions {
+// @publicAPI
+export interface ManufacturerProprietaryCCOptions {
 	manufacturerId?: number;
 	unspecifiedExpectsResponse?: boolean;
+	// Needed to support unknown proprietary commands
+	payload?: BytesView;
 }
 
-function getReponseForManufacturerProprietary(cc: ManufacturerProprietaryCC) {
+function getReponseForManufacturerProprietary(
+	ctx: GetNode<NodeId & SupportsCC>,
+	cc: ManufacturerProprietaryCC,
+) {
 	return cc.unspecifiedExpectsResponse
 		? ManufacturerProprietaryCC
 		: undefined;
@@ -133,43 +141,41 @@ export class ManufacturerProprietaryCC extends CommandClass {
 	declare ccCommand: undefined;
 
 	public constructor(
-		host: ZWaveHost,
-		options:
-			| CommandClassDeserializationOptions
-			| ManufacturerProprietaryCCOptions,
+		options: WithAddress<ManufacturerProprietaryCCOptions>,
 	) {
-		super(host, options);
+		super(options);
 
-		if (gotDeserializationOptions(options)) {
-			validatePayload(this.payload.length >= 1);
-			// ManufacturerProprietaryCC has no CC command, so the first byte is stored in ccCommand.
-			this.manufacturerId = ((this.ccCommand as unknown as number) << 8)
-				+ this.payload[0];
+		this.manufacturerId = options.manufacturerId
+			?? getManufacturerId(this);
+		this.unspecifiedExpectsResponse = options.unspecifiedExpectsResponse;
 
-			// Try to parse the proprietary command
-			const PCConstructor = getManufacturerProprietaryCCConstructor(
-				this.manufacturerId,
+		// To use this CC, a manufacturer ID must exist in the value DB
+		// If it doesn't, the interview procedure will throw.
+	}
+
+	public static from(
+		raw: CCRaw,
+		ctx: CCParsingContext,
+	): ManufacturerProprietaryCC {
+		validatePayload(raw.payload.length >= 1);
+		const manufacturerId = raw.payload.readUInt16BE(0);
+		// Try to parse the proprietary command
+		const PCConstructor = getManufacturerProprietaryCCConstructor(
+			manufacturerId,
+		);
+		const payload = raw.payload.subarray(2);
+		if (PCConstructor) {
+			return PCConstructor.from(
+				raw.withPayload(payload),
+				ctx,
 			);
-			if (
-				PCConstructor
-				&& new.target !== PCConstructor
-				&& !staticExtends(new.target, PCConstructor)
-			) {
-				return new PCConstructor(host, options);
-			}
-
-			// If the constructor is correct, update the payload for subclass deserialization
-			this.payload = this.payload.slice(1);
-		} else {
-			this.manufacturerId = options.manufacturerId
-				?? getManufacturerId(this);
-
-			this.unspecifiedExpectsResponse =
-				options.unspecifiedExpectsResponse;
-
-			// To use this CC, a manufacturer ID must exist in the value DB
-			// If it doesn't, the interview procedure will throw.
 		}
+
+		return new ManufacturerProprietaryCC({
+			nodeId: ctx.sourceNodeId,
+			manufacturerId,
+			payload,
+		});
 	}
 
 	public manufacturerId?: number;
@@ -191,20 +197,20 @@ export class ManufacturerProprietaryCC extends CommandClass {
 		return this.manufacturerId;
 	}
 
-	public serialize(): Buffer {
+	public serialize(ctx: CCEncodingContext): Promise<Bytes> {
 		const manufacturerId = this.getManufacturerIdOrThrow();
 		// ManufacturerProprietaryCC has no CC command, so the first byte
 		// is stored in ccCommand
-		super.ccCommand = (manufacturerId >>> 8) & 0xff;
+		(this.ccCommand as unknown as number) = (manufacturerId >>> 8) & 0xff;
 		// The 2nd byte is in the payload
-		this.payload = Buffer.concat([
-			Buffer.from([
+		this.payload = Bytes.concat([
+			[
 				// 2nd byte of manufacturerId
 				manufacturerId & 0xff,
-			]),
+			],
 			this.payload,
 		]);
-		return super.serialize();
+		return super.serialize(ctx);
 	}
 
 	public createSpecificInstance(): ManufacturerProprietaryCC | undefined {
@@ -214,7 +220,7 @@ export class ManufacturerProprietaryCC extends CommandClass {
 				this.manufacturerId,
 			);
 			if (PCConstructor) {
-				return new PCConstructor(this.host, {
+				return new PCConstructor({
 					nodeId: this.nodeId,
 					endpoint: this.endpointIndex,
 				});
@@ -222,19 +228,21 @@ export class ManufacturerProprietaryCC extends CommandClass {
 		}
 	}
 
-	public async interview(applHost: ZWaveApplicationHost): Promise<void> {
-		const node = this.getNode(applHost)!;
+	public async interview(
+		ctx: InterviewContext,
+	): Promise<void> {
+		const node = this.getNode(ctx)!;
 
 		// Read the manufacturer ID from Manufacturer Specific CC
 		this.manufacturerId = this.getValue(
-			applHost,
+			ctx,
 			ManufacturerSpecificCCValues.manufacturerId,
 		)!;
 		const pcInstance = this.createSpecificInstance();
 		if (pcInstance) {
-			await pcInstance.interview(applHost);
+			await pcInstance.interview(ctx);
 		} else {
-			applHost.controllerLog.logNode(node.id, {
+			ctx.logNode(node.id, {
 				message:
 					`${this.constructor.name}: skipping interview refresh because the matching proprietary CC is not implemented...`,
 				direction: "none",
@@ -242,24 +250,26 @@ export class ManufacturerProprietaryCC extends CommandClass {
 		}
 
 		// Remember that the interview is complete
-		this.setInterviewComplete(applHost, true);
+		this.setInterviewComplete(ctx, true);
 	}
 
-	public async refreshValues(applHost: ZWaveApplicationHost): Promise<void> {
-		const node = this.getNode(applHost)!;
+	public async refreshValues(
+		ctx: RefreshValuesContext,
+	): Promise<void> {
+		const node = this.getNode(ctx)!;
 
 		if (this.manufacturerId == undefined) {
 			// Read the manufacturer ID from Manufacturer Specific CC
 			this.manufacturerId = this.getValue(
-				applHost,
+				ctx,
 				ManufacturerSpecificCCValues.manufacturerId,
 			)!;
 		}
 		const pcInstance = this.createSpecificInstance();
 		if (pcInstance) {
-			await pcInstance.refreshValues(applHost);
+			await pcInstance.refreshValues(ctx);
 		} else {
-			applHost.controllerLog.logNode(node.id, {
+			ctx.logNode(node.id, {
 				message:
 					`${this.constructor.name}: skipping value refresh because the matching proprietary CC is not implemented...`,
 				direction: "none",

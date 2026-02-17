@@ -1,18 +1,14 @@
-import {
-	SecurityCCCommandEncapsulation,
-	SecurityCCNonceGet,
-	SecurityCCNonceReport,
-} from "@zwave-js/cc";
-import { SecurityManager } from "@zwave-js/core";
+import { SecurityCCNonceGet, SecurityCCNonceReport } from "@zwave-js/cc";
+import { CommandClasses, SecurityClass } from "@zwave-js/core";
 import {
 	MOCK_FRAME_ACK_TIMEOUT,
-	type MockNodeBehavior,
 	MockZWaveFrameType,
+	type MockZWaveRequestFrame,
 	createMockZWaveRequestFrame,
 } from "@zwave-js/testing";
 import { wait } from "alcalzone-shared/async";
 import path from "node:path";
-import { integrationTest } from "../integrationTestSuite";
+import { integrationTest } from "../integrationTestSuite.js";
 
 integrationTest(
 	"when a NonceReport does not get delivered, it does not block further nonce requests",
@@ -24,66 +20,13 @@ integrationTest(
 			"fixtures/nodeAsleepBlockNonceReport",
 		),
 
-		customSetup: async (driver, controller, mockNode) => {
-			// Create a security manager for the node
-			const sm0Node = new SecurityManager({
-				ownNodeId: mockNode.id,
-				networkKey: driver.options.securityKeys!.S0_Legacy!,
-				nonceTimeout: 100000,
-			});
-			mockNode.host.securityManager = sm0Node;
-
-			// Create a security manager for the controller
-			const sm0Ctrlr = new SecurityManager({
-				ownNodeId: controller.host.ownNodeId,
-				networkKey: driver.options.securityKeys!.S0_Legacy!,
-				nonceTimeout: 100000,
-			});
-			controller.host.securityManager = sm0Ctrlr;
-
-			// Respond to S0 Nonce Get
-			const respondToS0NonceGet: MockNodeBehavior = {
-				async onControllerFrame(controller, self, frame) {
-					if (
-						frame.type === MockZWaveFrameType.Request
-						&& frame.payload instanceof SecurityCCNonceGet
-					) {
-						const nonce = sm0Node.generateNonce(
-							controller.host.ownNodeId,
-							8,
-						);
-						const cc = new SecurityCCNonceReport(self.host, {
-							nodeId: controller.host.ownNodeId,
-							nonce,
-						});
-						await self.sendToController(
-							createMockZWaveRequestFrame(cc, {
-								ackRequested: false,
-							}),
-						);
-						return true;
-					}
-					return false;
-				},
-			};
-			mockNode.defineBehavior(respondToS0NonceGet);
-
-			// Parse Security CC commands. This MUST be defined last, since defineBehavior will prepend it to the list
-			const parseS0CC: MockNodeBehavior = {
-				async onControllerFrame(controller, self, frame) {
-					// We don't support sequenced commands here
-					if (
-						frame.type === MockZWaveFrameType.Request
-						&& frame.payload
-							instanceof SecurityCCCommandEncapsulation
-					) {
-						frame.payload.mergePartialCCs(undefined as any, []);
-					}
-					// This just decodes - we need to call further handlers
-					return false;
-				},
-			};
-			mockNode.defineBehavior(parseS0CC);
+		nodeCapabilities: {
+			commandClasses: [
+				CommandClasses.Basic,
+				CommandClasses["Wake Up"],
+				CommandClasses.Security,
+			],
+			securityClasses: new Set([SecurityClass.S0_Legacy]),
 		},
 
 		testBody: async (t, driver, node, mockController, mockNode) => {
@@ -91,8 +34,8 @@ integrationTest(
 			node.markAsAsleep();
 			mockNode.autoAckControllerFrames = false;
 
-			let nonceRequest = new SecurityCCNonceGet(mockNode.host, {
-				nodeId: mockController.host.ownNodeId,
+			let nonceRequest = new SecurityCCNonceGet({
+				nodeId: mockController.ownNodeId,
 			});
 			await mockNode.sendToController(
 				createMockZWaveRequestFrame(nonceRequest, {
@@ -101,12 +44,12 @@ integrationTest(
 			);
 
 			// The driver should send a Nonce Report command
-			await wait(200);
-			mockNode.assertReceivedControllerFrame(
-				(f) =>
+			await mockNode.expectControllerFrame(
+				(f): f is MockZWaveRequestFrame =>
 					f.type === MockZWaveFrameType.Request
 					&& f.payload instanceof SecurityCCNonceReport,
 				{
+					timeout: 200,
 					errorMessage: "Expected a Nonce Report to be sent",
 				},
 			);
@@ -129,8 +72,8 @@ integrationTest(
 			mockNode.autoAckControllerFrames = true;
 
 			// And subsequent requests must be answered
-			nonceRequest = new SecurityCCNonceGet(mockNode.host, {
-				nodeId: mockController.host.ownNodeId,
+			nonceRequest = new SecurityCCNonceGet({
+				nodeId: mockController.ownNodeId,
 			});
 			await mockNode.sendToController(
 				createMockZWaveRequestFrame(nonceRequest, {
@@ -138,17 +81,15 @@ integrationTest(
 				}),
 			);
 
-			await wait(200);
-			mockNode.assertReceivedControllerFrame(
-				(f) =>
+			await mockNode.expectControllerFrame(
+				(f): f is MockZWaveRequestFrame =>
 					f.type === MockZWaveFrameType.Request
 					&& f.payload instanceof SecurityCCNonceReport,
 				{
+					timeout: 200,
 					errorMessage: "Expected a Nonce Report to be sent",
 				},
 			);
-
-			t.pass();
 		},
 	},
 );
