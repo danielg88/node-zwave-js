@@ -155,7 +155,7 @@
 			"$import": "~/templates/master_template.json#base_enable_disable_255_inverted",
 			"label": "Consult Associated Device",
 			"description": "If there is 1 associated device, confirm device state before sending command to association group. (Ensure toggle actions function correctly)",
-			"defaultValue": 0
+			"defaultValue": 255
 		},
 		{
 			"#": "29",
@@ -176,6 +176,17 @@
 			]
 		}
 	],
+	"associations": {
+		"1": {
+			"label": "Lifeline",
+			"maxNodes": 3,
+			"isLifeline": true
+		},
+		"2": {
+			"label": "Control",
+			"maxNodes": 20
+		}
+	},
 	"metadata": {
 		"inclusion": "Set the Z-Wave Controller to inclusion mode.\n Press the button for between 2 and 30 seconds.",
 		"exclusion": "Set the Z-Wave Controller to exclusion mode.\n Press the button for between 2 and 30 seconds.",
